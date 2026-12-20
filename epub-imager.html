@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="gl"><head><meta charset="utf-8"><title>EPUB Imager</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#f6f5f2;--pn:#fff;--tx:#222;--mu:#777;--ac:#2f6f5e;--bd:#ddd}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1d1f;--pn:#26282b;--tx:#e8e8e8;--mu:#999;--ac:#5fb59d;--bd:#3a3d41}}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--tx);display:flex;height:100vh}
+#side{width:230px;background:var(--pn);border-right:1px solid var(--bd);padding:12px;overflow:auto}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--bd);background:var(--pn);flex-wrap:wrap}
+#body{flex:1;overflow:auto;padding:16px}
+button{background:var(--pn);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--ac)}button.on,button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+input,select,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:6px;font:inherit}
+textarea{min-height:70px;resize:vertical}label{display:block;margin:8px 0 2px;color:var(--mu);font-size:12px}
+.card{background:var(--pn);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:12px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.pi{padding:6px 8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between}.pi.on{background:var(--ac);color:#fff}
+.chip{display:inline-block;padding:2px 8px;border:1px solid var(--bd);border-radius:12px;margin:2px;cursor:pointer}.chip.on{background:var(--ac);color:#fff}
+.th{width:120px;height:80px;object-fit:cover;border:3px solid transparent;border-radius:6px;cursor:pointer}.th.on{border-color:var(--ac)}
+.gal img{width:100%;border-radius:6px}.m{color:var(--mu);font-size:12px}iframe{width:100%;height:70vh;border:1px solid var(--bd);background:#fff;border-radius:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style></head><body>
+<div id="side"></div>
+<div id="main"><div id="tabs"></div><div id="body"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let P=null,tab='text',projs=[],busy={},t0;
+const TABS=[['text','Texto'],['phases','Fases'],['chars','Personaxes'],['places','Lugares'],['scenes','Escenas'],['prompts','Prompts'],['engine','Motor'],['llm','LLM'],['gal','Galería'],['epub','EPUB']];
+const DEF0=()=>({id:'p'+Date.now(),name:'Proxecto novo',text:'',chars:[],places:[],scenes:{},words:300,author:'',
+ style:'ilustración dixital detallada, iluminación cinematográfica',
+ template:'{style}. Escena: {scene}. Personaxes: {characters}. Lugar: {place}.',
+ negative:'texto, marca de auga, mans deformadas, baixa calidade',
+ engine:{type:'pollinations',url:'',key:'',model:'',w:768,h:512,steps:25,lora:'',loraM:1,loraC:0.5,cfg:7,sampler:'euler',sched:'simple',guid:3.5},
+ llm:{url:'http://192.168.1.144:1234/v1',key:'lm-studio',model:'',temp:0.7,chunk:6000,over:false,ph:{
+1:`Le o texto dun libro e identifica os personaxes que aparecen (persoas, animais ou seres con nome ou papel recorrente). Usa sempre o mesmo nome para cada personaxe. Responde SÓ cun array JSON de nomes, sen explicacións. Exemplo: ["Ana","O ferreiro"]`,
+2:`Recibes o nome dun personaxe e parágrafos onde aparece. Describe o seu aspecto habitual usando só datos do texto (se algo non aparece, deixa ""). Responde SÓ cun obxecto JSON coas claves: descricion (idade, corpo, pelo, rasgos), roupa (vestimenta habitual), apariencia (aspecto xeral, accesorios, sinais), expresions (expresións faciais habituais), posicions (posturas e xestos habituais).`,
+3:`Le o texto dun libro e identifica os lugares onde transcorre a acción (con nome ou recorrentes). Responde SÓ cun array JSON de nomes, sen explicacións. Exemplo: ["A taberna","O bosque do norte"]`,
+4:`Recibes o nome dun lugar e parágrafos onde aparece. Describe o seu aspecto común: ambiente, arquitectura ou paisaxe, cores, luz, obxectos típicos. Usa só datos do texto. Responde SÓ cun obxecto JSON: {"descricion":"..."}`,
+5:`Recibes unha lista de personaxes e lugares coñecidos e un fragmento do libro. Resume a escena que ocorre e indica quen participa e onde. Responde SÓ cun obxecto JSON: {"resumo":"2-3 frases con acción, ambiente e luz","personaxes":["nomes da lista que participan"],"lugar":"nome da lista ou baleiro"}`,
+6:`Recibes unha escena dun libro: borrador cos personaxes (roupa, apariencia, expresións, posición), o lugar e o texto. Escribe o prompt final en inglés, nunha soa liña, para ilustrar a escena: indica quen aparece, como vai vestido cada un, a súa expresión facial, a posición ou postura, o lugar, a luz e o plano. Só o prompt, sen explicacións nin comiñas.`}}});
+const DEF=()=>{const d=DEF0();try{const x=JSON.parse(localStorage.getItem('epubimager_def')||'null');if(x){Object.assign(d,{style:x.style,template:x.template,negative:x.negative});d.engine=Object.assign(d.engine,x.engine);d.llm=Object.assign(d.llm,x.llm)}}catch(e){}return d};
+// ---- almacenamento
+const idb=new Promise((r,j)=>{const q=indexedDB.open('epubimager',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=j});
+const tx=async(m,f)=>{const d=await idb;return new Promise((r,j)=>{const q=f(d.transaction('p',m).objectStore('p'));q.onsuccess=()=>r(q.result);q.onerror=j})};
+const dbAll=()=>tx('readonly',s=>s.getAll()),dbPut=o=>tx('readwrite',s=>s.put(o)),dbDel=i=>tx('readwrite',s=>s.delete(i));
+const save=()=>{clearTimeout(t0);t0=setTimeout(async()=>{if(P){await dbPut(P);projs=await dbAll();side()}},500)};
+// ---- proxectos
+async function init(){projs=await dbAll();if(!projs.length){P=DEF();await dbPut(P);projs=[P]}else P=projs[0];render()}
+async function newP(){P=DEF();const n=prompt('Nome do proxecto',P.name);if(n)P.name=n;await dbPut(P);projs=await dbAll();render()}
+function load(id){P=projs.find(p=>p.id==id);render()}
+async function ren(){const n=prompt('Novo nome',P.name);if(n){P.name=n;await dbPut(P);projs=await dbAll();render()}}
+async function del(){if(!confirm('Borrar "'+P.name+'"?'))return;await dbDel(P.id);projs=await dbAll();P=projs[0]||DEF();if(!projs.length){await dbPut(P);projs=[P]}render()}
+function expJ(){dl(new Blob([JSON.stringify(P)],{type:'application/json'}),P.name+'.json')}
+function impJ(f){const r=new FileReader();r.onload=async()=>{const o=JSON.parse(r.result);o.id='p'+Date.now();P=Object.assign(DEF(),o);await dbPut(P);projs=await dbAll();render()};r.readAsText(f)}
+function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click()}
+// ---- texto e escenas
+const blocks=()=>P.text.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
+function pts(){const out=[];let c=0;blocks().forEach((s,i)=>{if(/^#\s/.test(s)){c=0;return}c+=s.split(/\s+/).length;if(c>=P.words){out.push(i);c=0}});return out}
+const sc=i=>P.scenes[i]||(P.scenes[i]={chars:[],place:'',notes:'',prompt:'',imgs:[],sel:0});
+function bp(i){const s=sc(i),b=blocks();const ch=s.chars.map(id=>P.chars.find(c=>c.id==id)).filter(Boolean)
+ .map(c=>[c.name,c.desc,c.cloth&&'roupa: '+c.cloth,c.look,c.expr&&'expresión: '+c.expr,c.pose&&'posición: '+c.pose].filter(Boolean).join(', ')).join('; ');
+ const pl=P.places.find(x=>x.id==s.place);
+ const v={style:P.style,characters:ch,place:pl?pl.name+', '+pl.desc:'',scene:s.notes||b[i].slice(0,300),text:b[i].slice(0,300)};
+ return P.template.replace(/\{(\w+)\}/g,(m,k)=>v[k]??m)}
+// ---- xeración de imaxes
+const blobURL=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+async function engineGen(p){const e=P.engine;
+ if(e.type=='pollinations'){const u=`https://image.pollinations.ai/prompt/${encodeURIComponent(p)}?width=${e.w}&height=${e.h}&nologo=true&seed=${Math.floor(Math.random()*1e6)}`+(e.model?'&model='+e.model:'');const r=await fetch(u);if(!r.ok)throw Error(r.status);return blobURL(await r.blob())}
+ if(e.type=='openai'){const r=await fetch(e.url.replace(/\/$/,'')+'/images/generations',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+e.key},body:JSON.stringify({model:e.model,prompt:p,size:e.w+'x'+e.h,n:1,response_format:'b64_json'})});if(!r.ok)throw Error(await r.text());const d=(await r.json()).data[0];return d.b64_json?'data:image/png;base64,'+d.b64_json:blobURL(await (await fetch(d.url)).blob())}
+ if(e.type=='a1111'){const r=await fetch(e.url.replace(/\/$/,'')+'/sdapi/v1/txt2img',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p,negative_prompt:P.negative,width:+e.w,height:+e.h,steps:+e.steps})});if(!r.ok)throw Error(r.status);return 'data:image/png;base64,'+(await r.json()).images[0]}
+ if(e.type=='comfyui'){const base=e.url.replace(/\/$/,''),L=!!e.lora,F=+e.guid>0;
+ const w={"6":{inputs:{text:p,clip:[L?"38":"30",1]},class_type:"CLIPTextEncode"},
+ "8":{inputs:{samples:["31",0],vae:["30",2]},class_type:"VAEDecode"},
+ "27":{inputs:{width:+e.w,height:+e.h,batch_size:1},class_type:"EmptySD3LatentImage"},
+ "30":{inputs:{ckpt_name:e.model},class_type:"CheckpointLoaderSimple"},
+ "31":{inputs:{seed:Math.floor(Math.random()*1e14),steps:+e.steps,cfg:+e.cfg,sampler_name:e.sampler,scheduler:e.sched,denoise:1,model:[L?"38":"30",0],positive:[F?"35":"6",0],negative:["33",0],latent_image:["27",0]},class_type:"KSampler"},
+ "33":{inputs:{text:P.negative,clip:["30",1]},class_type:"CLIPTextEncode"},
+ "save":{inputs:{filename_prefix:"epubimager",images:["8",0]},class_type:"SaveImage"}};
+ if(F)w["35"]={inputs:{guidance:+e.guid,conditioning:["6",0]},class_type:"FluxGuidance"};
+ if(L)w["38"]={inputs:{lora_name:e.lora,strength_model:+e.loraM,strength_clip:+e.loraC,model:["30",0],clip:["30",1]},class_type:"LoraLoader"};
+ const r=await fetch(base+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:w,client_id:crypto.randomUUID()})});
+ if(!r.ok)throw Error(await r.text());const id=(await r.json()).prompt_id;
+ for(let k=0;k<400;k++){await new Promise(z=>setTimeout(z,1500));const h=(await(await fetch(base+'/history/'+id)).json())[id];
+  if(h&&h.status&&h.status.status_str=='error')throw Error('ComfyUI: erro na xeración');
+  if(h&&h.outputs&&h.outputs.save){const m=h.outputs.save.images[0];return blobURL(await(await fetch(`${base}/view?filename=${encodeURIComponent(m.filename)}&subfolder=${encodeURIComponent(m.subfolder)}&type=${m.type}`)).blob())}}
+ throw Error('Tempo esgotado')}
+ throw Error('Motor descoñecido')}
+// ---- LLM (LM Studio) e fases
+async function llm(sys,usr){const L=P.llm,r=await fetch(L.url.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+L.key},body:JSON.stringify({model:L.model||undefined,temperature:+L.temp,messages:[{role:'system',content:sys},{role:'user',content:usr}]})});
+ if(!r.ok)throw Error(await r.text());return(await r.json()).choices[0].message.content.replace(/<think>[\s\S]*?<\/think>/g,'').trim()}
+const jparse=t=>{const m=t.match(/[\[{][\s\S]*[\]}]/);return JSON.parse(m?m[0]:t)};
+const chunks=()=>{const o=[];let c='';for(const b of blocks()){if(c&&c.length+b.length>P.llm.chunk){o.push(c);c=''}c+=b+'\n\n'}if(c)o.push(c);return o};
+const st=(n,t)=>{const e=$('#st'+n);if(e)e.textContent=t};
+const mentions=(nm,max=3500)=>{const k=nm.toLowerCase();let o='';for(const b of blocks())if(b.toLowerCase().includes(k)){if(o.length+b.length>max)break;o+=b+'\n\n'}return o||'(sen mencións)'};
+const seg=i=>{const p=pts(),k=p.indexOf(i),a=k>0?p[k-1]+1:0;return blocks().slice(a,i+1).filter(x=>!/^#\s/.test(x)).join('\n\n').slice(-3000)};
+const fv=v=>Array.isArray(v)?v.join(', '):String(v??'').trim();
+const FL={descricion:'desc',roupa:'cloth',apariencia:'look',expresions:'expr',posicions:'pose'};
+function addNames(kind,arr){if(!Array.isArray(arr))arr=Object.values(arr).flat();let n=0;for(const x of arr){const nm=String(typeof x=='string'?x:(x.nome||x.name||'')).trim();
+ if(nm&&!P[kind].some(c=>c.name.toLowerCase()==nm.toLowerCase())){P[kind].push({id:'e'+Date.now()+Math.random().toString(36).slice(2,6),name:nm});n++}}return n}
+async function llmPrompt(i){const s=sc(i),q=tab=='scenes';busy['l'+i]=1;q&&render();
+ try{const old=s.prompt;s.prompt='';const d=bp(i);s.prompt=old;s.prompt=await llm(P.llm.ph[6],'Borrador (estilo, personaxes, lugar):\n'+d+'\n\nTexto da escena:\n'+seg(i));await dbPut(P)}
+ catch(e){delete busy['l'+i];if(q){alert('Erro LLM: '+e.message);render();return}throw e}
+ delete busy['l'+i];q&&render()}
+async function llmAll(){for(const i of pts()){if(!sc(i).off&&!sc(i).prompt)await llmPrompt(i)}}
+const PH={
+1:async()=>{const cs=chunks();let n=0;for(let k=0;k<cs.length;k++){st(1,`Bloque ${k+1}/${cs.length}…`);n+=addNames('chars',jparse(await llm(P.llm.ph[1],cs[k])))}return n+' novos'},
+2:async()=>{let n=0;for(const c of P.chars){st(2,`${++n}/${P.chars.length} ${c.name}…`);const o=jparse(await llm(P.llm.ph[2],'Personaxe: '+c.name+'\n\nTexto:\n'+mentions(c.name)));for(const k in FL){const v=fv(o[k]);if(v&&(P.llm.over||!c[FL[k]]))c[FL[k]]=v}}return n+' descritos'},
+3:async()=>{const cs=chunks();let n=0;for(let k=0;k<cs.length;k++){st(3,`Bloque ${k+1}/${cs.length}…`);n+=addNames('places',jparse(await llm(P.llm.ph[3],cs[k])))}return n+' novos'},
+4:async()=>{let n=0;for(const c of P.places){st(4,`${++n}/${P.places.length} ${c.name}…`);const o=jparse(await llm(P.llm.ph[4],'Lugar: '+c.name+'\n\nTexto:\n'+mentions(c.name)));const v=fv(o.descricion);if(v&&(P.llm.over||!c.desc))c.desc=v}return n+' descritos'},
+5:async()=>{const p=pts().filter(i=>!sc(i).off),cn=P.chars.map(c=>c.name).join(', '),pn=P.places.map(c=>c.name).join(', ');let n=0;
+ for(const i of p){st(5,`Escena ${++n}/${p.length}…`);const s=sc(i);if(s.notes&&!P.llm.over)continue;
+ const o=jparse(await llm(P.llm.ph[5],'Personaxes coñecidos: '+cn+'\nLugares coñecidos: '+pn+'\n\nFragmento:\n'+seg(i)));
+ s.notes=fv(o.resumo);s.chars=(o.personaxes||[]).map(x=>P.chars.find(c=>c.name.toLowerCase()==String(x).toLowerCase())).filter(Boolean).map(c=>c.id);
+ const pl=P.places.find(c=>c.name.toLowerCase()==String(o.lugar||'').toLowerCase());s.place=pl?pl.id:''}return n+' escenas'},
+6:async()=>{const p=pts().filter(i=>!sc(i).off);let n=0;for(const i of p){st(6,`Escena ${++n}/${p.length}…`);if(!sc(i).prompt||P.llm.over)await llmPrompt(i)}return n+' prompts'}};
+let phRun=0;
+async function runPh(n){if(phRun)return alert('Hai unha fase en execución.');phRun=1;try{st(n,'Executando…');const r=await PH[n]();await dbPut(P);st(n,'✓ '+r)}catch(e){st(n,'Erro: '+e.message)}phRun=0}
+async function gen(i){busy[i]=1;render();try{const s=sc(i);s.imgs.push(await engineGen(bp(i)));s.sel=s.imgs.length-1;await dbPut(P)}catch(e){alert('Erro: '+e.message)}delete busy[i];render()}
+async function genAll(){for(const i of pts()){if(!sc(i).off&&!sc(i).imgs.length)await gen(i)}}
+// ---- EPUB
+function chapters(mode){const b=blocks(),pp=new Set(pts()),ch=[{t:P.name,h:''}],imgs=[];
+ b.forEach((s,i)=>{if(/^#\s/.test(s))ch.push({t:s.slice(2),h:`<h2>${esc(s.slice(2))}</h2>`});else ch[ch.length-1].h+=`<p>${esc(s).replace(/\n/g,'<br/>')}</p>`;
+ const q=P.scenes[i];if(pp.has(i)&&q&&q.imgs.length){const d=q.imgs[q.sel]||q.imgs[0],ext=d.startsWith('data:image/jpeg')?'jpg':'png',n=`i${i}.${ext}`;imgs.push({n,d,ext});ch[ch.length-1].h+=`<figure><img src="${mode=='data'?d:'images/'+n}" alt=""/></figure>`}});
+ return{ch:ch.filter(c=>c.h),imgs}}
+const CSS='body{font-family:Georgia,serif;line-height:1.5;margin:5%}figure{margin:1em 0;text-align:center}img{max-width:100%}p{text-indent:1em;margin:.3em 0}';
+const xh=(t,b)=>`<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${esc(t)}</title><link rel="stylesheet" href="style.css"/></head><body>${b}</body></html>`;
+async function expE(){if(!window.JSZip)return alert('JSZip non cargou (precisa internet).');const{ch,imgs}=chapters('file'),z=new JSZip();
+ z.file('mimetype','application/epub+zip',{compression:'STORE'});
+ z.file('META-INF/container.xml','<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
+ const o=z.folder('OEBPS');o.file('style.css',CSS);
+ ch.forEach((c,k)=>o.file(`c${k}.xhtml`,xh(c.t,c.h)));
+ imgs.forEach(m=>o.file('images/'+m.n,m.d.split(',')[1],{base64:true}));
+ o.file('nav.xhtml',`<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Índice</title></head><body><nav epub:type="toc"><ol>${ch.map((c,k)=>`<li><a href="c${k}.xhtml">${esc(c.t)}</a></li>`).join('')}</ol></nav></body></html>`);
+ o.file('content.opf',`<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${P.id}</dc:identifier><dc:title>${esc(P.name)}</dc:title><dc:creator>${esc(P.author||'Descoñecido')}</dc:creator><dc:language>gl</dc:language><meta property="dcterms:modified">${new Date().toISOString().slice(0,19)}Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="css" href="style.css" media-type="text/css"/>${ch.map((c,k)=>`<item id="c${k}" href="c${k}.xhtml" media-type="application/xhtml+xml"/>`).join('')}${imgs.map((m,k)=>`<item id="m${k}" href="images/${m.n}" media-type="image/${m.ext=='jpg'?'jpeg':'png'}"/>`).join('')}</manifest><spine>${ch.map((c,k)=>`<itemref idref="c${k}"/>`).join('')}</spine></package>`);
+ dl(await z.generateAsync({type:'blob',mimeType:'application/epub+zip'}),P.name+'.epub')}
+async function impE(f){if(!window.JSZip)return alert('JSZip non cargou (precisa internet).');const z=await JSZip.loadAsync(f);
+ const rd=async p=>new DOMParser().parseFromString(await z.file(p).async('string'),'application/xml');
+ const opf=(await rd('META-INF/container.xml')).querySelector('rootfile').getAttribute('full-path'),o=await rd(opf),base=opf.replace(/[^/]*$/,''),man={};
+ o.querySelectorAll('manifest > item').forEach(i=>man[i.getAttribute('id')]=i.getAttribute('href'));
+ const out=[];for(const r of o.querySelectorAll('spine > itemref')){const h=man[r.getAttribute('idref')],zf=h&&z.file(decodeURI(base+h));if(!zf)continue;
+ new DOMParser().parseFromString(await zf.async('string'),'text/html').body.querySelectorAll('h1,h2,h3,p').forEach(e=>{const t=e.textContent.trim();if(t)out.push(/^H/.test(e.tagName)?'# '+t:t)})}
+ P.text=out.join('\n\n');const ti=o.querySelector('title');if(ti&&P.name=='Proxecto novo')P.name=ti.textContent;await dbPut(P);render()}
+function readTxt(f){const r=new FileReader();r.onload=()=>{P.text=r.result;save();render()};r.readAsText(f)}
+// ---- probas e gardado de configuración
+const tr=h=>{const e=$('#tst');if(e)e.innerHTML=h};
+const ok=m=>'<span style="color:var(--ac)">✓ '+m+'</span>',ko=x=>'<span style="color:#c33">✗ '+esc(x.message)+(/Failed to fetch|NetworkError|Load failed/.test(x.message)?' — comproba a URL, que o servidor estea aceso e que o CORS estea activado.':'')+'</span>';
+async function testEngine(){const e=P.engine,b=e.url.replace(/\/$/,'');tr('Probando…');
+ try{let m='';
+ if(e.type=='pollinations'){const r=await fetch('https://image.pollinations.ai/prompt/test?width=64&height=64&nologo=true');if(!r.ok)throw Error('HTTP '+r.status);m='Pollinations accesible.'}
+ else{if(!b)throw Error('Falta a URL');
+ if(e.type=='openai'){const r=await fetch(b+'/models',{headers:{Authorization:'Bearer '+e.key}});if(!r.ok)throw Error('HTTP '+r.status);m='API accesible ('+((await r.json()).data||[]).length+' modelos).'}
+ else if(e.type=='a1111'){const r=await fetch(b+'/sdapi/v1/sd-models');if(!r.ok)throw Error('HTTP '+r.status);m='A1111 accesible ('+(await r.json()).length+' modelos).'}
+ else{const r=await fetch(b+'/system_stats');if(!r.ok)throw Error('HTTP '+r.status);m='ComfyUI accesible.';
+  const ck=(await(await fetch(b+'/object_info/CheckpointLoaderSimple')).json()).CheckpointLoaderSimple.input.required.ckpt_name[0];
+  m+=!e.model?' (sen checkpoint configurado)':ck.includes(e.model)?' Checkpoint atopado ✓.':' ⚠ O checkpoint "'+esc(e.model)+'" non está na lista de ComfyUI.';
+  if(e.lora){const l=(await(await fetch(b+'/object_info/LoraLoader')).json()).LoraLoader.input.required.lora_name[0];m+=l.includes(e.lora)?' LoRA atopado ✓.':' ⚠ LoRA non atopado.'}}}
+ tr(ok(m))}catch(x){tr(ko(x))}}
+async function testGen(){const e=P.engine,w=e.w,h=e.h;e.w=e.h=512;tr('Xerando imaxe de proba (pode tardar)…');
+ try{const d=await engineGen('a red apple on a wooden table, studio light');tr(ok('Xeración correcta')+'<br><img src="'+d+'" style="max-width:256px;border-radius:6px;margin-top:6px">')}catch(x){tr(ko(x))}e.w=w;e.h=h}
+async function testLLM(){const L=P.llm;tr('Probando…');
+ try{const r=await fetch(L.url.replace(/\/$/,'')+'/models',{headers:{Authorization:'Bearer '+L.key}});if(!r.ok)throw Error('HTTP '+r.status);const ms=(await r.json()).data.map(x=>x.id);
+ const t=await llm('Responde só con "OK".','Proba');
+ tr(ok('LLM accesible. Modelos: '+esc(ms.slice(0,6).join(', ')))+(L.model&&!ms.includes(L.model)?'<br>⚠ O modelo "'+esc(L.model)+'" non está na lista.':'')+'<br>Resposta de proba: '+esc(t.slice(0,80)))}catch(x){tr(ko(x))}}
+async function saveCfg(){clearTimeout(t0);await dbPut(P);projs=await dbAll();side();const e=$('#sv');if(e)e.textContent='✓ Gardado '+new Date().toLocaleTimeString()}
+function saveDef(){try{localStorage.setItem('epubimager_def',JSON.stringify({engine:P.engine,llm:P.llm,style:P.style,template:P.template,negative:P.negative}));$('#sv').textContent='✓ Gardada como predeterminada para proxectos novos'}catch(x){alert(x.message)}}
+const bar=k=>`<div class="row" style="margin-top:14px">${k=='e'?'<button onclick="testEngine()">Probar conexión</button><button onclick="testGen()">Probar xeración</button>':k=='l'?'<button onclick="testLLM()">Probar LLM</button>':''}<button class="pri" onclick="saveCfg()">Gardar configuración</button><button onclick="saveDef()" title="Úsase como base nos proxectos novos">Gardar como predeterminada</button><span class="m" id="sv"></span></div><div id="tst" class="m" style="margin-top:8px"></div>`;
+// ---- UI
+const inp=(l,p,v,t='text')=>`<label>${l}</label><input type="${t}" data-p="${p}" value="${esc(v)}">`;
+const ta=(l,p,v)=>`<label>${l}</label><textarea data-p="${p}">${esc(v)}</textarea>`;
+function side(){$('#side').innerHTML=`<b>Proxectos</b><div style="margin:8px 0">${projs.map(p=>`<div class="pi ${p.id==P.id?'on':''}" onclick="load('${p.id}')">${esc(p.name)}</div>`).join('')}</div>
+<div class="row"><button class="pri" onclick="newP()">+ Novo</button><button onclick="ren()">Renomear</button><button onclick="del()">Borrar</button></div>
+<div class="row" style="margin-top:8px"><button onclick="save();expJ()">Exportar .json</button><button onclick="$('#fj').click()">Importar .json</button></div>
+<input id="fj" type="file" accept=".json" hidden onchange="impJ(this.files[0])"><p class="m">Gárdase automaticamente no navegador (IndexedDB). Exporta .json para copias de seguridade.</p>`}
+function ent(k,fields,lbl){return `<button class="pri" onclick="addE('${k}')">+ Engadir ${lbl}</button><div style="margin-top:12px">${P[k].map(c=>`<div class="card"><div class="row"><b style="flex:1">${esc(c.name||'(sen nome)')}</b><button onclick="delE('${k}','${c.id}')">Borrar</button></div><div class="g">${fields.map(([f,l])=>`<div><label>${l}</label><textarea style="min-height:50px" data-l="${k}" data-id="${c.id}" data-f="${f}">${esc(c[f])}</textarea></div>`).join('')}</div></div>`).join('')}</div>`}
+function addE(k){P[k].push({id:'e'+Date.now(),name:'Novo'});save();render()}
+function delE(k,id){P[k]=P[k].filter(x=>x.id!=id);save();render()}
+function tg(i,id){const s=sc(i),k=s.chars.indexOf(id);k<0?s.chars.push(id):s.chars.splice(k,1);save();render()}
+function pick(i,k){sc(i).sel=k;save();render()}
+const VIEWS={
+text:()=>`<div class="row"><button onclick="$('#ft').click()">Importar .txt</button><button onclick="$('#fe').click()">Importar .epub</button>
+<input id="ft" type="file" accept=".txt,.md" hidden onchange="readTxt(this.files[0])"><input id="fe" type="file" accept=".epub" hidden onchange="impE(this.files[0])">
+<span style="flex:1"></span><span class="m">${P.text.split(/\s+/).filter(Boolean).length} palabras · ${blocks().length} parágrafos · ${pts().length} imaxes</span></div>
+<label>Texto (separa parágrafos cunha liña en branco; as liñas que empezan por "# " son títulos de capítulo)</label><textarea data-p="text" style="min-height:55vh">${esc(P.text)}</textarea>
+<div style="max-width:320px">${inp('Crear unha imaxe cada N palabras (ao final do parágrafo ao que se chega)','words',P.words,'number')}</div>`,
+chars:()=>ent('chars',[['name','Nome'],['desc','Descrición'],['cloth','Roupa'],['look','Apariencia'],['expr','Expresións'],['pose','Posicións']],'personaxe'),
+places:()=>ent('places',[['name','Nome'],['desc','Descrición (ambiente, luz, detalles)']],'lugar'),
+scenes:()=>{const b=blocks(),p=pts();return `<div class="row"><button class="pri" onclick="genAll()">Xerar imaxes que faltan</button><button onclick="llmAll()">Xerar prompts (LLM) que faltan</button><span class="m">${p.length} posicións de imaxe</span></div><div style="margin-top:12px">${p.map(i=>{const s=sc(i);return `<div class="card"><div class="m">Despois do parágrafo ${i+1}: «${esc(b[i].slice(0,140))}…»</div><label style="margin:4px 0"><input type="checkbox" style="width:auto" ${s.off?'':'checked'} onchange="sc(${i}).off=!this.checked;save()"> Ilustrar esta escena</label>
+<label>Personaxes na escena</label>${P.chars.map(c=>`<span class="chip ${s.chars.includes(c.id)?'on':''}" onclick="tg(${i},'${c.id}')">${esc(c.name)}</span>`).join('')||'<span class="m">Crea personaxes primeiro</span>'}
+<label>Lugar</label><select data-s="place" data-i="${i}"><option value="">—</option>${P.places.map(x=>`<option value="${x.id}" ${s.place==x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+<label>Notas da escena (acción, luz, plano)</label><textarea data-s="notes" data-i="${i}" style="min-height:45px">${esc(s.notes)}</textarea>
+<label>Prompt (baleiro = automático)</label><textarea data-s="prompt" data-i="${i}" placeholder="${esc(bp(i))}">${esc(s.prompt)}</textarea>
+<div class="row" style="margin-top:8px"><button class="pri" onclick="gen(${i})" ${busy[i]?'disabled':''}>${busy[i]?'Xerando…':s.imgs.length?'Rexenerar':'Xerar'}</button><button onclick="llmPrompt(${i})" ${busy['l'+i]?'disabled':''}>${busy['l'+i]?'Pensando…':'Prompt con LLM'}</button>
+${s.imgs.map((d,k)=>`<img class="th ${k==s.sel?'on':''}" src="${d}" onclick="pick(${i},${k})">`).join('')}</div></div>`}).join('')}</div>`},
+prompts:()=>`<div style="max-width:800px">${ta('Estilo global','style',P.style)}${ta('Plantilla do prompt (variables: {style} {characters} {place} {scene} {text})','template',P.template)}${ta('Prompt negativo (A1111)','negative',P.negative)}<p class="m">Cada escena pode sobrescribir o prompt na pestana Escenas.</p>${bar('')}</div>`,
+engine:()=>{const e=P.engine;return `<div style="max-width:560px"><label>Motor de xeración</label><select data-p="engine.type" onchange="P.engine.type=this.value;save();render()">
+<option value="pollinations" ${e.type=='pollinations'?'selected':''}>Pollinations (gratuíto, sen clave)</option><option value="openai" ${e.type=='openai'?'selected':''}>API compatible con OpenAI (/images/generations)</option><option value="a1111" ${e.type=='a1111'?'selected':''}>Stable Diffusion WebUI / Forge (A1111)</option><option value="comfyui" ${e.type=='comfyui'?'selected':''}>ComfyUI</option></select>
+${e.type!='pollinations'?inp('URL base (ex. https://api.openai.com/v1 ou http://127.0.0.1:7860)','engine.url',e.url):''}${e.type=='openai'?inp('Clave API','engine.key',e.key,'password'):''}
+${e.type!='a1111'?inp('Modelo / checkpoint (opcional en Pollinations)','engine.model',e.model):''}${inp('Ancho','engine.w',e.w,'number')}${inp('Alto','engine.h',e.h,'number')}${e.type=='a1111'||e.type=='comfyui'?inp('Pasos','engine.steps',e.steps,'number'):''}${e.type=='comfyui'?inp('LoRA (baleiro = sen LoRA)','engine.lora',e.lora)+inp('Forza LoRA (modelo)','engine.loraM',e.loraM,'number')+inp('Forza LoRA (clip)','engine.loraC',e.loraC,'number')+inp('CFG','engine.cfg',e.cfg,'number')+inp('Sampler','engine.sampler',e.sampler)+inp('Scheduler','engine.sched',e.sched)+inp('FluxGuidance (0 = non usar)','engine.guid',e.guid,'number'):''}
+<p class="m">ComfyUI: URL tipo http://127.0.0.1:8188 e arrinca con <code>--enable-cors-header "*"</code> (o navegador precisa CORS). O workflow é o do teu script, co nodo SaveImage en vez de SaveImageWebsocket.</p>${bar('e')}</div>`},
+llm:()=>{const L=P.llm;return `<div style="max-width:700px"><p class="m">Xera o prompt de cada escena cun LLM local (LM Studio, API /v1/chat/completions). Activa "Enable CORS" no servidor de LM Studio.</p>${inp('URL base','llm.url',L.url)}${inp('Clave','llm.key',L.key)}${inp('Modelo (baleiro = o cargado)','llm.model',L.model)}${inp('Temperatura','llm.temp',L.temp,'number')}${inp('Tamaño do bloque de texto enviado ao LLM (caracteres)','llm.chunk',L.chunk,'number')}${bar('l')}</div>`},
+phases:()=>{const L=P.llm,sn=pts().map(i=>sc(i)).filter(x=>!x.off),D=[
+['Identificar personaxes','Le o texto por bloques e crea a lista de personaxes.',P.chars.length+' personaxes'],
+['Descrición habitual dos personaxes','Para cada personaxe: descrición, roupa, apariencia, expresións e posicións.',P.chars.filter(c=>c.desc).length+'/'+P.chars.length+' descritos'],
+['Identificar lugares','Crea a lista de lugares onde transcorre a acción.',P.places.length+' lugares'],
+['Descrición común dos lugares','Para cada lugar: ambiente, luz, obxectos típicos.',P.places.filter(c=>c.desc).length+'/'+P.places.length+' descritos'],
+['Descrición das escenas','Para cada posición de imaxe: resume a escena e marca quen participa e onde.',sn.filter(x=>x.notes).length+'/'+sn.length+' escenas'],
+['Prompts das escenas a ilustrar','Só para as escenas marcadas "Ilustrar": prompt con participantes, roupa, expresións, posición e lugar.',sn.filter(x=>x.prompt).length+'/'+sn.length+' prompts']];
+return `<p class="m">Executa as fases en orde (cada unha usa o resultado da anterior; podes editar os datos nas outras pestanas entre fases). Elixe que escenas se ilustran na pestana Escenas. Usa o LLM configurado en LLM.</p>${bar('')}
+<label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.over?'checked':''} onchange="P.llm.over=this.checked;save()"> Sobrescribir o que xa estea cuberto</label>`+D.map(([t,d,c],k)=>`<div class="card"><div class="row"><b style="flex:1">${k+1}. ${t}</b><span class="m" id="st${k+1}">${c}</span><button class="pri" onclick="runPh(${k+1})">Executar</button></div><p class="m">${d}</p><details><summary class="m">Prompt desta fase</summary><textarea data-p="llm.ph.${k+1}" style="min-height:120px">${esc(L.ph[k+1])}</textarea></details></div>`).join('')},
+gal:()=>{const a=[];Object.keys(P.scenes).forEach(i=>P.scenes[i].imgs.forEach((d,k)=>a.push([i,k,d])));return `<div class="g gal">${a.map(([i,k,d])=>`<div class="card"><img src="${d}"><div class="row m">Parágrafo ${+i+1} · v${k+1}${P.scenes[i].sel==k?' ✓':''}<button onclick="pick(${i},${k})">Usar</button></div></div>`).join('')||'<p class="m">Aínda non hai imaxes.</p>'}</div>`},
+epub:()=>{const c=chapters('data').ch;const html=`<style>${CSS}</style>`+c.map(x=>x.h).join('<hr/>');
+ return `<div class="row"><div style="flex:1;min-width:200px">${inp('Autor','author',P.author)}</div><button class="pri" onclick="expE()">Exportar EPUB</button><button onclick="$('#fe2').click()">Importar EPUB</button><input id="fe2" type="file" accept=".epub" hidden onchange="impE(this.files[0])"></div><label>Previsualización (o título do libro é o nome do proxecto)</label><iframe srcdoc="${esc(html)}"></iframe>`}
+};
+function render(){P.engine=Object.assign(DEF().engine,P.engine);P.llm=Object.assign(DEF().llm,P.llm);side();$('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')+`<span style="flex:1"></span><b>${esc(P.name)}</b>`;$('#body').innerHTML=VIEWS[tab]()}
+document.addEventListener('input',e=>{const t=e.target;if(!P)return;
+ if(t.dataset.p){let o=P,k=t.dataset.p.split('.');while(k.length>1)o=o[k.shift()];o[k[0]]=t.type=='number'?+t.value:t.value}
+ else if(t.dataset.l)P[t.dataset.l].find(x=>x.id==t.dataset.id)[t.dataset.f]=t.value;
+ else if(t.dataset.s)sc(+t.dataset.i)[t.dataset.s]=t.value;else return;save()});
+init();
+</script></body></html>
