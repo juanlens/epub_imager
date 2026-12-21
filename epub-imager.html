@@ -29,12 +29,18 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let P=null,tab='text',projs=[],busy={},t0;
 const TABS=[['text','Texto'],['phases','Fases'],['chars','Personaxes'],['places','Lugares'],['scenes','Escenas'],['prompts','Prompts'],['engine','Motor'],['llm','LLM'],['gal','Galería'],['epub','EPUB']];
+const CWD={sdxl:{model:'sd_xl_base_1.0.safetensors',lora:'dragonland_v1.safetensors',loraM:1,loraC:0.5,steps:20,cfg:7,sampler:'euler',sched:'simple',guid:3.5},
+ flux:{model:'flux1-schnell-fp8.safetensors',lora:'dragonland_v1.safetensors',loraM:0,loraC:0,lora2:'dragonland_v1.safetensors',lora2M:0,lora2C:0,steps:4,cfg:1,sampler:'euler',sched:'simple',guid:3.5}};
+const WFT={sdxl:{"6":{inputs:{text:"",clip:["38",1]},class_type:"CLIPTextEncode"},"8":{inputs:{samples:["31",0],vae:["30",2]},class_type:"VAEDecode"},"27":{inputs:{width:1024,height:1024,batch_size:1},class_type:"EmptySD3LatentImage"},"30":{inputs:{ckpt_name:""},class_type:"CheckpointLoaderSimple"},"31":{inputs:{seed:1,steps:20,cfg:7,sampler_name:"euler",scheduler:"simple",denoise:1,model:["38",0],positive:["35",0],negative:["33",0],latent_image:["27",0]},class_type:"KSampler"},"33":{inputs:{text:"",clip:["30",1]},class_type:"CLIPTextEncode"},"35":{inputs:{guidance:3.5,conditioning:["6",0]},class_type:"FluxGuidance"},"38":{inputs:{lora_name:"",strength_model:1,strength_clip:0.5,model:["30",0],clip:["30",1]},class_type:"LoraLoader"},"9":{inputs:{filename_prefix:"epubimager",images:["8",0]},class_type:"SaveImage"}},
+ flux:{"6":{inputs:{text:"",clip:["39",1]},class_type:"CLIPTextEncode"},"8":{inputs:{samples:["31",0],vae:["30",2]},class_type:"VAEDecode"},"27":{inputs:{width:1024,height:1024,batch_size:1},class_type:"EmptySD3LatentImage"},"30":{inputs:{ckpt_name:""},class_type:"CheckpointLoaderSimple"},"31":{inputs:{seed:1,steps:4,cfg:1,sampler_name:"euler",scheduler:"simple",denoise:1,model:["39",0],positive:["35",0],negative:["33",0],latent_image:["27",0]},class_type:"KSampler"},"33":{inputs:{text:"",clip:["30",1]},class_type:"CLIPTextEncode"},"35":{inputs:{guidance:3.5,conditioning:["6",0]},class_type:"FluxGuidance"},"38":{inputs:{lora_name:"",strength_model:0,strength_clip:0,model:["30",0],clip:["30",1]},class_type:"LoraLoader"},"39":{inputs:{lora_name:"",strength_model:0,strength_clip:0,model:["38",0],clip:["38",1]},class_type:"LoraLoader"},"9":{inputs:{filename_prefix:"epubimager",images:["8",0]},class_type:"SaveImage"}}};
 const DEF0=()=>({id:'p'+Date.now(),name:'Proxecto novo',text:'',chars:[],places:[],scenes:{},words:300,author:'',
  style:'ilustración dixital detallada, iluminación cinematográfica',
  template:'{style}. Escena: {scene}. Personaxes: {characters}. Lugar: {place}.',
  negative:'texto, marca de auga, mans deformadas, baixa calidade',
+ portrait:'{style}. Portrait of {character}, head and shoulders, looking at the viewer, plain neutral background, detailed face',
+ portraitP:'{style}. {place}, wide establishing shot, no people, detailed environment, atmospheric lighting',
  engine:{type:'pollinations',url:'',key:'',model:'',w:768,h:512,steps:25,lora:'',loraM:1,loraC:0.5,cfg:7,sampler:'euler',sched:'simple',guid:3.5},
- llm:{url:'http://192.168.1.144:1234/v1',key:'lm-studio',model:'',temp:0,chunk:3500,over:false,ph:{
+ llm:{url:'http://192.168.1.144:1234/v1',key:'lm-studio',model:'',temp:0,chunk:3500,over:false,invent:true,ph:{
 1:`Extract all characters (people, animals, creatures) from the text. Return a JSON array of strings only.
 Text: {text}`,
 2:`Describe the appearance of the character based on the text.
@@ -53,7 +59,15 @@ Text: {text}
 Respond with JSON: {"resumo":"","personaxes":[],"lugar":""}`,
 6:`Write a single-line English image generation prompt for this scene.
 Scene draft: {draft}
-Scene text: {text}`}}});
+Scene text: {text}`,
+i2:`The text gives little or no physical description of this character. Invent a plausible, concrete appearance consistent with the context (era, genre, setting, role, age, personality).
+Respond with JSON only: {"descricion":"","roupa":"","apariencia":"","expresions":"","posicions":""}.
+Character: {name}
+Context: {text}`,
+i4:`The text gives little or no description of this place. Invent a plausible, concrete description consistent with the context (era, genre, setting, mood): architecture or landscape, colors, light, typical objects.
+Respond with JSON only: {"descricion":""}.
+Place: {name}
+Context: {text}`}}});
 const DEF=()=>{const d=DEF0();try{const x=JSON.parse(localStorage.getItem('epubimager_def')||'null');if(x){Object.assign(d,{style:x.style,template:x.template,negative:x.negative});d.engine=Object.assign(d.engine,x.engine);d.llm=Object.assign(d.llm,x.llm)}}catch(e){}return d};
 // ---- almacenamento
 const idb=new Promise((r,j)=>{const q=indexedDB.open('epubimager',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=j});
@@ -84,21 +98,13 @@ async function engineGen(p){const e=P.engine;
  if(e.type=='pollinations'){const u=`https://image.pollinations.ai/prompt/${encodeURIComponent(p)}?width=${e.w}&height=${e.h}&nologo=true&seed=${Math.floor(Math.random()*1e6)}`+(e.model?'&model='+e.model:'');const r=await fetch(u);if(!r.ok)throw Error(r.status);return blobURL(await r.blob())}
  if(e.type=='openai'){const r=await fetch(e.url.replace(/\/$/,'')+'/images/generations',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+e.key},body:JSON.stringify({model:e.model,prompt:p,size:e.w+'x'+e.h,n:1,response_format:'b64_json'})});if(!r.ok)throw Error(await r.text());const d=(await r.json()).data[0];return d.b64_json?'data:image/png;base64,'+d.b64_json:blobURL(await (await fetch(d.url)).blob())}
  if(e.type=='a1111'){const r=await fetch(e.url.replace(/\/$/,'')+'/sdapi/v1/txt2img',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p,negative_prompt:P.negative,width:+e.w,height:+e.h,steps:+e.steps})});if(!r.ok)throw Error(r.status);return 'data:image/png;base64,'+(await r.json()).images[0]}
- if(e.type=='comfyui'){const base=e.url.replace(/\/$/,''),L=!!e.lora,F=+e.guid>0;
- const w={"6":{inputs:{text:p,clip:[L?"38":"30",1]},class_type:"CLIPTextEncode"},
- "8":{inputs:{samples:["31",0],vae:["30",2]},class_type:"VAEDecode"},
- "27":{inputs:{width:+e.w,height:+e.h,batch_size:1},class_type:"EmptySD3LatentImage"},
- "30":{inputs:{ckpt_name:e.model},class_type:"CheckpointLoaderSimple"},
- "31":{inputs:{seed:Math.floor(Math.random()*1e14),steps:+e.steps,cfg:+e.cfg,sampler_name:e.sampler,scheduler:e.sched,denoise:1,model:[L?"38":"30",0],positive:[F?"35":"6",0],negative:["33",0],latent_image:["27",0]},class_type:"KSampler"},
- "33":{inputs:{text:P.negative,clip:["30",1]},class_type:"CLIPTextEncode"},
- "save":{inputs:{filename_prefix:"epubimager",images:["8",0]},class_type:"SaveImage"}};
- if(F)w["35"]={inputs:{guidance:+e.guid,conditioning:["6",0]},class_type:"FluxGuidance"};
- if(L)w["38"]={inputs:{lora_name:e.lora,strength_model:+e.loraM,strength_clip:+e.loraC,model:["30",0],clip:["30",1]},class_type:"LoraLoader"};
+ if(e.type=='comfyui'){const base=e.url.replace(/\/$/,''),w=buildWf(e,p);
  const r=await fetch(base+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:w,client_id:crypto.randomUUID()})});
  if(!r.ok)throw Error(await r.text());const id=(await r.json()).prompt_id;
  for(let k=0;k<400;k++){await new Promise(z=>setTimeout(z,1500));const h=(await(await fetch(base+'/history/'+id)).json())[id];
   if(h&&h.status&&h.status.status_str=='error')throw Error('ComfyUI: erro na xeración');
-  if(h&&h.outputs&&h.outputs.save){const m=h.outputs.save.images[0];return blobURL(await(await fetch(`${base}/view?filename=${encodeURIComponent(m.filename)}&subfolder=${encodeURIComponent(m.subfolder)}&type=${m.type}`)).blob())}}
+  const o=h&&h.outputs&&Object.values(h.outputs).find(x=>x.images&&x.images.length);
+  if(o){const m=o.images[0];return blobURL(await(await fetch(`${base}/view?filename=${encodeURIComponent(m.filename)}&subfolder=${encodeURIComponent(m.subfolder)}&type=${m.type}`)).blob())}}
  throw Error('Tempo esgotado')}
  throw Error('Motor descoñecido')}
 // ---- LLM (LM Studio) e fases
@@ -154,11 +160,17 @@ async function llmPrompt(i){const s=sc(i),q=tab=='scenes';busy['l'+i]=1;q&&rende
  catch(e){delete busy['l'+i];if(q){alert('Erro LLM: '+e.message);render();return}throw e}
  delete busy['l'+i];q&&render()}
 async function llmAll(){for(const i of pts()){if(!sc(i).off&&!sc(i).prompt)await llmPrompt(i)}}
+async function describe(c,ph,M){const all=mentions(c.name),has=all!='(sen mencións)';
+ const fill=(o,add)=>{let k2=0;for(const k in M){const v=fv(o[k]);if(v&&(add?!c[M[k]]:(P.llm.over||!c[M[k]]))){c[M[k]]=v;k2++}}return k2};
+ const mk=(key,txt)=>{const t=P.llm.ph[key]||'';return t.includes('{text}')?t.replace('{name}',c.name).replace('{text}',txt):t+'\nName: '+c.name+'\nText: '+txt};
+ if(has)fill(jparse(await llm('Output ONLY JSON object.',mk(ph,all)),{}));
+ if(P.llm.invent!==false&&!(c.desc||c.look)){const ctx=(has?all:'(no mentions)')+'\n\nBook beginning:\n'+blocks().join('\n\n').slice(0,1500);
+  return fill(jparse(await llm('Output ONLY JSON object.',mk('i'+ph,ctx)),{}),true)?1:0}return 0}
 const PH={
 1:async()=>{const cs=chunks();if(!cs.length||(cs.length==1&&!cs[0].trim()))throw Error("O proxecto non ten texto. Importa un libro primeiro.");let n=0;for(let k=0;k<cs.length;k++){st(1,`Bloque ${k+1}/${cs.length}…`);const t=P.llm.ph[1]||"";const prompt=t.includes('{text}')?t.replace('{text}',cs[k]):t+'\n\nText:\n'+cs[k];n+=addNames('chars',jparse(await llm("Output ONLY JSON array.",prompt)))}return n+' novos'},
-2:async()=>{let n=0;for(const c of P.chars){st(2,`${++n}/${P.chars.length} ${c.name}…`);const txt=mentions(c.name);if(txt=='(sen mencións)')continue;const t=P.llm.ph[2]||"";const prompt=t.includes('{text}')?t.replace('{name}',c.name).replace('{text}',txt):t+'\nCharacter: '+c.name+'\nText: '+txt;const o=jparse(await llm("Output ONLY JSON object.",prompt),{});for(const k in FL){const v=fv(o[k]);if(v&&(P.llm.over||!c[FL[k]]))c[FL[k]]=v}}return n+' descritos'},
+2:async()=>{let n=0,iv=0;for(const c of P.chars){st(2,`${++n}/${P.chars.length} ${c.name}…`);iv+=await describe(c,2,FL)}return n+' descritos'+(iv?' ('+iv+' inventados)':'')},
 3:async()=>{const cs=chunks();if(!cs.length)throw Error("Proxecto sen texto");let n=0;for(let k=0;k<cs.length;k++){st(3,`Bloque ${k+1}/${cs.length}…`);const t=P.llm.ph[3]||"";const prompt=t.includes('{text}')?t.replace('{text}',cs[k]):t+'\n\nText:\n'+cs[k];n+=addNames('places',jparse(await llm("Output ONLY JSON array.",prompt)))}return n+' novos'},
-4:async()=>{let n=0;for(const c of P.places){st(4,`${++n}/${P.places.length} ${c.name}…`);const txt=mentions(c.name);if(txt=='(sen mencións)')continue;const t=P.llm.ph[4]||"";const prompt=t.includes('{text}')?t.replace('{name}',c.name).replace('{text}',txt):t+'\nPlace: '+c.name+'\nText: '+txt;const o=jparse(await llm("Output ONLY JSON object.",prompt),{});const v=fv(o.descricion);if(v&&(P.llm.over||!c.desc))c.desc=v}return n+' descritos'},
+4:async()=>{let n=0,iv=0;for(const c of P.places){st(4,`${++n}/${P.places.length} ${c.name}…`);iv+=await describe(c,4,{descricion:'desc'})}return n+' descritos'+(iv?' ('+iv+' inventados)':'')},
 5:async()=>{const p=pts().filter(i=>!sc(i).off),cn=P.chars.map(c=>c.name).join(', '),pn=P.places.map(c=>c.name).join(', ');let n=0;
  for(const i of p){st(5,`Escena ${++n}/${p.length}…`);const s=sc(i);if(s.notes&&!P.llm.over)continue;
  const t=P.llm.ph[5]||"";const prompt=t.includes('{text}')?t.replace('{chars}',cn).replace('{places}',pn).replace('{text}',seg(i)):t+'\nCharacters: '+cn+'\nPlaces: '+pn+'\nText: '+seg(i);
@@ -194,6 +206,19 @@ async function impE(f){if(!window.JSZip)return alert('JSZip non cargou (precisa 
  new DOMParser().parseFromString(await zf.async('string'),'text/html').body.querySelectorAll('h1,h2,h3,p').forEach(e=>{const t=e.textContent.trim();if(t)out.push(/^H/.test(e.tagName)?'# '+t:t)})}
  P.text=out.join('\n\n');const ti=o.querySelector('title');if(ti&&P.name=='Proxecto novo')P.name=ti.textContent;await dbPut(P);render()}
 function readTxt(f){const r=new FileReader();r.onload=()=>{P.text=r.result;save();render()};r.readAsText(f)}
+// ---- workflows ComfyUI
+function normEngine(){const E=P.engine,D=JSON.parse(JSON.stringify(CWD));
+ if(!E.cw&&E.model)D.sdxl=Object.assign(D.sdxl,{model:E.model,lora:E.lora,loraM:E.loraM,loraC:E.loraC,steps:E.steps,cfg:E.cfg,sampler:E.sampler,sched:E.sched,guid:E.guid});
+ E.cw=E.cw||{};for(const k in D)E.cw[k]=Object.assign({},D[k],E.cw[k]);E.tpl=E.tpl||{};E.wf=E.wf||'sdxl'}
+function bypass(w,id){const n=w[id];if(!n)return;const a=n.inputs.model||n.inputs.conditioning,b=n.inputs.clip;delete w[id];
+ for(const k in w)for(const q in w[k].inputs){const v=w[k].inputs[q];if(Array.isArray(v)&&v[0]==id)w[k].inputs[q]=v[1]==0?a:b}}
+function buildWf(e,p){const c=e.cw[e.wf],w=JSON.parse(e.tpl[e.wf]||JSON.stringify(WFT[e.wf])),I=n=>w[n]&&w[n].inputs;
+ if(I(6))I(6).text=p;if(I(33))I(33).text=P.negative;if(I(30))I(30).ckpt_name=c.model;
+ if(I(27)){I(27).width=+e.w;I(27).height=+e.h}
+ if(I(31))Object.assign(I(31),{seed:Math.floor(Math.random()*1e14),steps:+c.steps,cfg:+c.cfg,sampler_name:c.sampler,scheduler:c.sched});
+ if(I(35)){if(+c.guid>0)I(35).guidance=+c.guid;else bypass(w,35)}
+ for(const [id,L] of [[38,[c.lora,c.loraM,c.loraC]],[39,[c.lora2,c.lora2M,c.lora2C]]])if(I(id)){if(!L[0]||(!+L[1]&&!+L[2]))bypass(w,id);else Object.assign(I(id),{lora_name:L[0],strength_model:+L[1],strength_clip:+L[2]})}
+ return w}
 // ---- probas e gardado de configuración
 const tr=h=>{const e=$('#tst');if(e)e.innerHTML=h};
 const ok=m=>'<span style="color:var(--ac)">✓ '+m+'</span>',ko=x=>'<span style="color:#c33">✗ '+esc(x.message)+(/Failed to fetch|NetworkError|Load failed/.test(x.message)?' — comproba a URL, que o servidor estea aceso e que o CORS estea activado.':'')+'</span>';
@@ -205,8 +230,9 @@ async function testEngine(){const e=P.engine,b=e.url.replace(/\/$/,'');tr('Proba
  else if(e.type=='a1111'){const r=await fetch(b+'/sdapi/v1/sd-models');if(!r.ok)throw Error('HTTP '+r.status);m='A1111 accesible ('+(await r.json()).length+' modelos).'}
  else{const r=await fetch(b+'/system_stats');if(!r.ok)throw Error('HTTP '+r.status);m='ComfyUI accesible.';
   const ck=(await(await fetch(b+'/object_info/CheckpointLoaderSimple')).json()).CheckpointLoaderSimple.input.required.ckpt_name[0];
-  m+=!e.model?' (sen checkpoint configurado)':ck.includes(e.model)?' Checkpoint atopado ✓.':' ⚠ O checkpoint "'+esc(e.model)+'" non está na lista de ComfyUI.';
-  if(e.lora){const l=(await(await fetch(b+'/object_info/LoraLoader')).json()).LoraLoader.input.required.lora_name[0];m+=l.includes(e.lora)?' LoRA atopado ✓.':' ⚠ LoRA non atopado.'}}}
+  const c=e.cw[e.wf];m+=' ['+e.wf+'] ';m+=!c.model?'(sen checkpoint configurado)':ck.includes(c.model)?'Checkpoint atopado ✓.':'⚠ O checkpoint "'+esc(c.model)+'" non está na lista de ComfyUI.';
+  const lo=(await(await fetch(b+'/object_info/LoraLoader')).json()).LoraLoader.input.required.lora_name[0];
+  for(const [n,a,x,y] of [['LoRA',c.lora,c.loraM,c.loraC],['LoRA 2',e.wf=='flux'?c.lora2:'',c.lora2M,c.lora2C]])if(a&&(+x||+y))m+=lo.includes(a)?' '+n+' atopado ✓.':' ⚠ '+n+' "'+esc(a)+'" non atopado.'}}
  tr(ok(m))}catch(x){tr(ko(x))}}
 async function testGen(){const e=P.engine,w=e.w,h=e.h;e.w=e.h=512;tr('Xerando imaxe de proba (pode tardar)…');
  try{const d=await engineGen('a red apple on a wooden table, studio light');tr(ok('Xeración correcta')+'<br><img src="'+d+'" style="max-width:256px;border-radius:6px;margin-top:6px">')}catch(x){tr(ko(x))}e.w=w;e.h=h}
@@ -218,6 +244,22 @@ function resetPh(){if(confirm('Queres restaurar os prompts das fases aos valores
 async function saveCfg(){clearTimeout(t0);await dbPut(P);projs=await dbAll();side();const e=$('#sv');if(e)e.textContent='✓ Gardado '+new Date().toLocaleTimeString()}
 function saveDef(){try{localStorage.setItem('epubimager_def',JSON.stringify({engine:P.engine,llm:P.llm,style:P.style,template:P.template,negative:P.negative}));$('#sv').textContent='✓ Gardada como predeterminada para proxectos novos'}catch(x){alert(x.message)}}
 const bar=k=>`<div class="row" style="margin-top:14px">${k=='e'?'<button onclick="testEngine()">Probar conexión</button><button onclick="testGen()">Probar xeración</button>':k=='l'?'<button onclick="testLLM()">Probar LLM</button><button onclick="resetPh()">Restaurar Prompts</button>':''}<button class="pri" onclick="saveCfg()">Gardar configuración</button><button onclick="saveDef()" title="Úsase como base nos proxectos novos">Gardar como predeterminada</button><span class="m" id="sv"></span></div><div id="tst" class="m" style="margin-top:8px"></div>`;
+// ---- retratos (personaxes e lugares)
+const cdesc=c=>[c.name,c.desc,c.cloth&&'wearing '+c.cloth,c.look,c.expr&&'expression: '+c.expr].filter(Boolean).join(', ');
+async function portrait(k,id){const c=P[k].find(x=>x.id==id),e=P.engine,w=e.w,h=e.h,pl=k=='places';busy['c'+id]=1;render();
+ e.w=pl?Math.max(w,h):Math.min(w,h);e.h=pl?Math.min(w,h):Math.max(w,h);let ok=true;
+ try{const v={style:P.style,character:cdesc(c),place:[c.name,c.desc].filter(Boolean).join(', ')};
+  const p=(pl?P.portraitP:P.portrait).replace(/\{(\w+)\}/g,(m,x)=>v[x]??m);(c.ports=c.ports||[]).push(await engineGen(p));c.ps=c.ports.length-1;await dbPut(P)}
+ catch(x){ok=false;alert('Erro no retrato de '+c.name+': '+x.message)}
+ e.w=w;e.h=h;delete busy['c'+id];render();return ok}
+async function portraitAll(k){for(const c of P[k]){if(!(c.ports||[]).length&&!await portrait(k,c.id))break}}
+function pickP(k,id,j){P[k].find(x=>x.id==id).ps=j;save();render()}
+function cwUI(){const e=P.engine,w=e.wf,c=e.cw[w],q=k=>'engine.cw.'+w+'.'+k,fx=w=='flux';
+ return `<label>Workflow</label><select onchange="P.engine.wf=this.value;save();render()"><option value="sdxl" ${w=='sdxl'?'selected':''}>SDXL / Pony / SD3 (txt2img)</option><option value="flux" ${fx?'selected':''}>Flux (Schnell)</option></select>`
+ +inp('Checkpoint',q('model'),c.model)+inp('LoRA (baleiro ou forzas 0 = sen LoRA)',q('lora'),c.lora)+inp('Forza LoRA (modelo)',q('loraM'),c.loraM,'number')+inp('Forza LoRA (clip)',q('loraC'),c.loraC,'number')
+ +(fx?inp('LoRA 2',q('lora2'),c.lora2)+inp('Forza LoRA 2 (modelo)',q('lora2M'),c.lora2M,'number')+inp('Forza LoRA 2 (clip)',q('lora2C'),c.lora2C,'number'):'')
+ +inp('Pasos',q('steps'),c.steps,'number')+inp('CFG',q('cfg'),c.cfg,'number')+inp('Sampler',q('sampler'),c.sampler)+inp('Scheduler',q('sched'),c.sched)+inp('FluxGuidance (0 = non usar)',q('guid'),c.guid,'number')
+ +`<details style="margin-top:10px"><summary class="m">Workflow JSON (avanzado)</summary><p class="m">Podes editar o workflow completo; mantén os ids dos nodos que usa a app.</p><textarea data-p="engine.tpl.${w}" style="min-height:240px;font-family:monospace">${esc(e.tpl[w]||JSON.stringify(WFT[w],null,1))}</textarea><button onclick="delete P.engine.tpl['${w}'];save();render()">Restaurar workflow por defecto</button></details>`}
 // ---- UI
 const inp=(l,p,v,t='text')=>`<label>${l}</label><input type="${t}" data-p="${p}" value="${esc(v)}">`;
 const ta=(l,p,v)=>`<label>${l}</label><textarea data-p="${p}">${esc(v)}</textarea>`;
@@ -226,7 +268,7 @@ ${!P.text?'<div class="card" style="border-color:#c33;padding:8px;font-size:12px
 <div class="row"><button class="pri" onclick="newP()">+ Novo</button><button onclick="ren()">Renomear</button><button onclick="del()">Borrar</button></div>
 <div class="row" style="margin-top:8px"><button onclick="save();expJ()">Exportar .json</button><button onclick="$('#fj').click()">Importar .json</button></div>
 <input id="fj" type="file" accept=".json" hidden onchange="impJ(this.files[0])"><p class="m">Gárdase automaticamente no navegador (IndexedDB). Exporta .json para copias de seguridade.</p>`}
-function ent(k,fields,lbl){return `<button class="pri" onclick="addE('${k}')">+ Engadir ${lbl}</button><div style="margin-top:12px">${P[k].map(c=>`<div class="card"><div class="row"><b style="flex:1">${esc(c.name||'(sen nome)')}</b><button onclick="delE('${k}','${c.id}')">Borrar</button></div><div class="g">${fields.map(([f,l])=>`<div><label>${l}</label><textarea style="min-height:50px" data-l="${k}" data-id="${c.id}" data-f="${f}">${esc(c[f])}</textarea></div>`).join('')}</div></div>`).join('')}</div>`}
+function ent(k,fields,lbl){return `<button class="pri" onclick="addE('${k}')">+ Engadir ${lbl}</button><button class="pri" style="margin-left:8px" onclick="portraitAll('${k}')">Crear todos os retratos</button><div style="margin-top:12px">${P[k].map(c=>`<div class="card"><div class="row"><b style="flex:1">${esc(c.name||'(sen nome)')}</b><button onclick="portrait('${k}','${c.id}')" ${busy['c'+c.id]?'disabled':''}>${busy['c'+c.id]?'Xerando…':'Crear retrato'}</button><button onclick="delE('${k}','${c.id}')">Borrar</button></div>${c.ports&&c.ports.length?`<div class="row" style="margin-bottom:8px">${c.ports.map((d,j)=>`<img class="th ${j==c.ps?'on':''}" style="width:${k=='chars'?80:120}px;height:${k=='chars'?100:80}px" src="${d}" onclick="pickP('${k}','${c.id}',${j})">`).join('')}</div>`:''}<div class="g">${fields.map(([f,l])=>`<div><label>${l}</label><textarea style="min-height:50px" data-l="${k}" data-id="${c.id}" data-f="${f}">${esc(c[f])}</textarea></div>`).join('')}</div></div>`).join('')}</div>`}
 function addE(k){P[k].push({id:'e'+Date.now(),name:'Novo'});save();render()}
 function delE(k,id){P[k]=P[k].filter(x=>x.id!=id);save();render()}
 function tg(i,id){const s=sc(i),k=s.chars.indexOf(id);k<0?s.chars.push(id):s.chars.splice(k,1);save();render()}
@@ -246,12 +288,12 @@ scenes:()=>{const b=blocks(),p=pts();return `<div class="row"><button class="pri
 <label>Prompt (baleiro = automático)</label><textarea data-s="prompt" data-i="${i}" placeholder="${esc(bp(i))}">${esc(s.prompt)}</textarea>
 <div class="row" style="margin-top:8px"><button class="pri" onclick="gen(${i})" ${busy[i]?'disabled':''}>${busy[i]?'Xerando…':s.imgs.length?'Rexenerar':'Xerar'}</button><button onclick="llmPrompt(${i})" ${busy['l'+i]?'disabled':''}>${busy['l'+i]?'Pensando…':'Prompt con LLM'}</button>
 ${s.imgs.map((d,k)=>`<img class="th ${k==s.sel?'on':''}" src="${d}" onclick="pick(${i},${k})">`).join('')}</div></div>`}).join('')}</div>`},
-prompts:()=>`<div style="max-width:800px">${ta('Estilo global','style',P.style)}${ta('Plantilla do prompt (variables: {style} {characters} {place} {scene} {text})','template',P.template)}${ta('Prompt negativo (A1111)','negative',P.negative)}<p class="m">Cada escena pode sobrescribir o prompt na pestana Escenas.</p>${bar('')}</div>`,
+prompts:()=>`<div style="max-width:800px">${ta('Estilo global','style',P.style)}${ta('Plantilla do prompt (variables: {style} {characters} {place} {scene} {text})','template',P.template)}${ta('Prompt negativo (A1111)','negative',P.negative)}${ta('Plantilla de retrato de personaxe (variables: {style} {character})','portrait',P.portrait)}${ta('Plantilla de retrato de lugar (variables: {style} {place})','portraitP',P.portraitP)}<p class="m">Cada escena pode sobrescribir o prompt na pestana Escenas.</p>${bar('')}</div>`,
 engine:()=>{const e=P.engine;return `<div style="max-width:560px"><label>Motor de xeración</label><select data-p="engine.type" onchange="P.engine.type=this.value;save();render()">
 <option value="pollinations" ${e.type=='pollinations'?'selected':''}>Pollinations (gratuíto, sen clave)</option><option value="openai" ${e.type=='openai'?'selected':''}>API compatible con OpenAI (/images/generations)</option><option value="a1111" ${e.type=='a1111'?'selected':''}>Stable Diffusion WebUI / Forge (A1111)</option><option value="comfyui" ${e.type=='comfyui'?'selected':''}>ComfyUI</option></select>
 ${e.type!='pollinations'?inp('URL base (ex. https://api.openai.com/v1 ou http://127.0.0.1:7860)','engine.url',e.url):''}${e.type=='openai'?inp('Clave API','engine.key',e.key,'password'):''}
-${e.type!='a1111'?inp('Modelo / checkpoint (opcional en Pollinations)','engine.model',e.model):''}${inp('Ancho','engine.w',e.w,'number')}${inp('Alto','engine.h',e.h,'number')}${e.type=='a1111'||e.type=='comfyui'?inp('Pasos','engine.steps',e.steps,'number'):''}${e.type=='comfyui'?inp('LoRA (baleiro = sen LoRA)','engine.lora',e.lora)+inp('Forza LoRA (modelo)','engine.loraM',e.loraM,'number')+inp('Forza LoRA (clip)','engine.loraC',e.loraC,'number')+inp('CFG','engine.cfg',e.cfg,'number')+inp('Sampler','engine.sampler',e.sampler)+inp('Scheduler','engine.sched',e.sched)+inp('FluxGuidance (0 = non usar)','engine.guid',e.guid,'number'):''}
-<p class="m">ComfyUI: URL tipo http://127.0.0.1:8188 e arrinca con <code>--enable-cors-header "*"</code> (o navegador precisa CORS). O workflow é o do teu script, co nodo SaveImage en vez de SaveImageWebsocket.</p>${bar('e')}</div>`},
+${e.type!='a1111'&&e.type!='comfyui'?inp('Modelo / checkpoint (opcional en Pollinations)','engine.model',e.model):''}${inp('Ancho','engine.w',e.w,'number')}${inp('Alto','engine.h',e.h,'number')}${e.type=='a1111'?inp('Pasos','engine.steps',e.steps,'number'):''}${e.type=='comfyui'?cwUI():''}
+<p class="m">ComfyUI: URL tipo http://127.0.0.1:8188 e arrinca con <code>--enable-cors-header "*"</code> (o navegador precisa CORS). Cada workflow garda a súa propia configuración. Nodos que a app enche: 6 (prompt), 33 (negativo), 30 (checkpoint), 38 e 39 (LoRA), 31 (sampler), 27 (tamaño), 35 (guidance). Os LoRA con nome baleiro ou forzas 0 desactívanse. A saída debe ser un nodo SaveImage.</p>${bar('e')}</div>`},
 llm:()=>{const L=P.llm;return `<div style="max-width:700px"><p class="m">Xera o prompt de cada escena cun LLM local (LM Studio, API /v1/chat/completions). Activa "Enable CORS" no servidor de LM Studio.</p>${inp('URL base','llm.url',L.url)}${inp('Clave','llm.key',L.key)}${inp('Modelo (baleiro = o cargado)','llm.model',L.model)}${inp('Temperatura','llm.temp',L.temp,'number')}${inp('Tamaño do bloque de texto enviado ao LLM (caracteres)','llm.chunk',L.chunk,'number')}${bar('l')}</div>`},
 phases:()=>{const L=P.llm,sn=pts().map(i=>sc(i)).filter(x=>!x.off),D=[
 ['Identificar personaxes','Le o texto por bloques e crea a lista de personaxes.',P.chars.length+' personaxes'],
@@ -261,12 +303,12 @@ phases:()=>{const L=P.llm,sn=pts().map(i=>sc(i)).filter(x=>!x.off),D=[
 ['Descrición das escenas','Para cada posición de imaxe: resume a escena e marca quen participa e onde.',sn.filter(x=>x.notes).length+'/'+sn.length+' escenas'],
 ['Prompts das escenas a ilustrar','Só para as escenas marcadas "Ilustrar": prompt con participantes, roupa, expresións, posición e lugar.',sn.filter(x=>x.prompt).length+'/'+sn.length+' prompts']];
 return `<p class="m">Executa as fases en orde (cada unha usa o resultado da anterior; podes editar os datos nas outras pestanas entre fases). Elixe que escenas se ilustran na pestana Escenas. Usa o LLM configurado en LLM.</p>${bar('')}
-<label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.over?'checked':''} onchange="P.llm.over=this.checked;save()"> Sobrescribir o que xa estea cuberto</label>`+D.map(([t,d,c],k)=>`<div class="card"><div class="row"><b style="flex:1">${k+1}. ${t}</b><span class="m" id="st${k+1}">${c}</span><button class="pri" onclick="runPh(${k+1})">Executar</button></div><p class="m">${d}</p><details><summary class="m">Prompt desta fase</summary><textarea data-p="llm.ph.${k+1}" style="min-height:120px">${esc(L.ph[k+1])}</textarea></details></div>`).join('')},
+<label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.over?'checked':''} onchange="P.llm.over=this.checked;save()"> Sobrescribir o que xa estea cuberto</label><label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.invent!==false?'checked':''} onchange="P.llm.invent=this.checked;save()"> Inventar a descrición se o texto non a ten (fases 2 e 4)</label>`+D.map(([t,d,c],k)=>`<div class="card"><div class="row"><b style="flex:1">${k+1}. ${t}</b><span class="m" id="st${k+1}">${c}</span><button class="pri" onclick="runPh(${k+1})">Executar</button></div><p class="m">${d}</p><details><summary class="m">Prompt desta fase</summary><textarea data-p="llm.ph.${k+1}" style="min-height:120px">${esc(L.ph[k+1])}</textarea></details></div>`).join('')+`<div class="card"><b>Prompts de invención</b><p class="m">Úsanse nas fases 2 e 4 cando o texto non describe o personaxe ou lugar.</p><label>Personaxes</label><textarea data-p="llm.ph.i2" style="min-height:110px">${esc(L.ph.i2)}</textarea><label>Lugares</label><textarea data-p="llm.ph.i4" style="min-height:90px">${esc(L.ph.i4)}</textarea></div>`},
 gal:()=>{const a=[];Object.keys(P.scenes).forEach(i=>P.scenes[i].imgs.forEach((d,k)=>a.push([i,k,d])));return `<div class="g gal">${a.map(([i,k,d])=>`<div class="card"><img src="${d}"><div class="row m">Parágrafo ${+i+1} · v${k+1}${P.scenes[i].sel==k?' ✓':''}<button onclick="pick(${i},${k})">Usar</button></div></div>`).join('')||'<p class="m">Aínda non hai imaxes.</p>'}</div>`},
 epub:()=>{const c=chapters('data').ch;const html=`<style>${CSS}</style>`+c.map(x=>x.h).join('<hr/>');
  return `<div class="row"><div style="flex:1;min-width:200px">${inp('Autor','author',P.author)}</div><button class="pri" onclick="expE()">Exportar EPUB</button><button onclick="$('#fe2').click()">Importar EPUB</button><input id="fe2" type="file" accept=".epub" hidden onchange="impE(this.files[0])"></div><label>Previsualización (o título do libro é o nome do proxecto)</label><iframe srcdoc="${esc(html)}"></iframe>`}
 };
-function render(){P.engine=Object.assign(DEF().engine,P.engine);P.llm=Object.assign(DEF().llm,P.llm);side();$('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')+`<span style="flex:1"></span><b>${esc(P.name)}</b>`;$('#body').innerHTML=VIEWS[tab]()}
+function render(){P.engine=Object.assign(DEF().engine,P.engine);normEngine();P.llm=Object.assign(DEF().llm,P.llm);P.llm.ph=Object.assign({},DEF0().llm.ph,P.llm.ph);if(!P.portrait)P.portrait=DEF0().portrait;if(!P.portraitP)P.portraitP=DEF0().portraitP;side();$('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')+`<span style="flex:1"></span><b>${esc(P.name)}</b>`;$('#body').innerHTML=VIEWS[tab]()}
 document.addEventListener('input',e=>{const t=e.target;if(!P)return;
  if(t.dataset.p){let o=P,k=t.dataset.p.split('.');while(k.length>1)o=o[k.shift()];o[k[0]]=t.type=='number'?+t.value:t.value}
  else if(t.dataset.l)P[t.dataset.l].find(x=>x.id==t.dataset.id)[t.dataset.f]=t.value;
