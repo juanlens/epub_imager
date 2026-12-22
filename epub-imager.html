@@ -21,16 +21,16 @@ textarea{min-height:70px;resize:vertical}label{display:block;margin:8px 0 2px;co
 .th{width:120px;height:80px;object-fit:cover;border:3px solid transparent;border-radius:6px;cursor:pointer}.th.on{border-color:var(--ac)}
 .gal img{width:100%;border-radius:6px}.m{color:var(--mu);font-size:12px}iframe{width:100%;height:70vh;border:1px solid var(--bd);background:#fff;border-radius:8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;flex-direction:column;align-items:center;z-index:99}#lb.on{display:flex}#lb .im{flex:1;overflow:auto;display:flex;width:100%;padding:12px;min-height:0}#lb img{margin:auto;max-width:100%;max-height:100%;cursor:zoom-in}#lb img.full{max-width:none;max-height:none;cursor:zoom-out}#lb .bt{padding:10px;display:flex;gap:8px}[data-zoom]{cursor:zoom-in}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;flex-direction:column;align-items:center;z-index:99}#lb.on{display:flex}#lb .im{flex:1;overflow:auto;display:flex;width:100%;padding:12px;min-height:0}#lb img{margin:auto;max-width:100%;max-height:100%;cursor:zoom-in}#lb img.full{max-width:none;max-height:none;cursor:zoom-out}#lb .bt{padding:10px;display:flex;gap:8px}[data-zoom]{cursor:zoom-in}#lbp{color:#ddd;font-size:12px;max-width:90%;padding:0 12px;white-space:pre-wrap;max-height:16vh;overflow:auto}.lg{white-space:pre-wrap;max-height:260px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:8px;font-size:12px;margin:2px 0}
 </style></head><body>
 <div id="side"></div>
 <div id="main"><div id="tabs"></div><div id="body"></div></div>
-<div id="lb"><div class="im" onclick="if(event.target==this)closeZoom()"><img id="lbi" onclick="this.classList.toggle('full')" title="Click: full size / fit"></div><div class="bt"><button class="pri" id="lbu">Use this version</button><button onclick="dlZoom()">Download</button><button onclick="closeZoom()">Close (Esc)</button></div></div>
+<div id="lb"><div class="im" onclick="if(event.target==this)closeZoom()"><img id="lbi" onclick="this.classList.toggle('full')" title="Click: full size / fit"></div><div id="lbp"></div><div class="bt"><button class="pri" id="lbu">Use this version</button><button onclick="dlZoom()">Download</button><button onclick="closeZoom()">Close (Esc)</button></div></div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let P=null,tab='text',projs=[],busy={},t0;
-const TABS=[['text','Text'],['phases','Phases'],['chars','Characters'],['places','Places'],['scenes','Scenes'],['prompts','Prompts'],['engine','Engine'],['llm','LLM'],['gal','Gallery'],['epub','EPUB']];
+const TABS=[['text','Text'],['phases','Phases'],['chars','Characters'],['places','Places'],['scenes','Scenes'],['prompts','Prompts'],['engine','Engine'],['llm','LLM'],['debug','Debug'],['gal','Gallery'],['epub','EPUB']];
 const CWD={sdxl:{model:'sd_xl_base_1.0.safetensors',lora:'dragonland_v1.safetensors',loraM:1,loraC:0.5,steps:20,cfg:7,sampler:'euler',sched:'simple',guid:3.5},
  flux:{model:'flux1-schnell-fp8.safetensors',lora:'dragonland_v1.safetensors',loraM:0,loraC:0,lora2:'dragonland_v1.safetensors',lora2M:0,lora2C:0,steps:4,cfg:1,sampler:'euler',sched:'simple',guid:3.5}};
 const WFT={sdxl:{"6":{inputs:{text:"",clip:["38",1]},class_type:"CLIPTextEncode"},"8":{inputs:{samples:["31",0],vae:["30",2]},class_type:"VAEDecode"},"27":{inputs:{width:1024,height:1024,batch_size:1},class_type:"EmptySD3LatentImage"},"30":{inputs:{ckpt_name:""},class_type:"CheckpointLoaderSimple"},"31":{inputs:{seed:1,steps:20,cfg:7,sampler_name:"euler",scheduler:"simple",denoise:1,model:["38",0],positive:["35",0],negative:["33",0],latent_image:["27",0]},class_type:"KSampler"},"33":{inputs:{text:"",clip:["30",1]},class_type:"CLIPTextEncode"},"35":{inputs:{guidance:3.5,conditioning:["6",0]},class_type:"FluxGuidance"},"38":{inputs:{lora_name:"",strength_model:1,strength_clip:0.5,model:["30",0],clip:["30",1]},class_type:"LoraLoader"},"9":{inputs:{filename_prefix:"epubimager",images:["8",0]},class_type:"SaveImage"}},
@@ -42,7 +42,7 @@ const DEF0=()=>({id:'p'+Date.now(),name:'New Project',text:'',chars:[],places:[]
  portrait:'{style}. Portrait of {character}, head and shoulders, looking at the viewer, plain neutral background, detailed face',
  portraitP:'{style}. {place}, wide establishing shot, no people, detailed environment, atmospheric lighting',
  engine:{type:'pollinations',url:'',key:'',model:'',w:768,h:512,steps:25,lora:'',loraM:1,loraC:0.5,cfg:7,sampler:'euler',sched:'simple',guid:3.5},
- llm:{url:'http://127.0.0.1:1234/v1',key:'lm-studio',model:'',temp:0,chunk:3500,over:false,invent:true,minMent:3,ph:{
+ llm:{url:'http://127.0.0.1:1234/v1',key:'lm-studio',model:'',temp:0,chunk:3500,over:false,invent:true,minMent:3,excerpt:3500,carry:true,ph:{
 1:`Extract the CHARACTERS of the story: named individuals, and unnamed but recurring individuals who play a role (e.g. "the innkeeper").
 Rules:
 - NEVER include pronouns (I, me, we, you, he, she, it, they...).
@@ -51,18 +51,18 @@ Rules:
 - Use the most complete name of the character as "name" and list every other name, nickname, title or epithet used for the SAME individual in "aliases".
 Return a JSON array only: [{"name":"","aliases":[]}]
 Text: {text}`,
-1.5:`Review and CLEAN this character list extracted from a story.
+1.5:`Review and CLEAN this character list extracted from a story. Each entry has the main name, its aliases and the number of paragraphs ("paragraphs") where the character appears.
 Tasks:
-1. Detect and merge duplicates: if two entries are actually the same person, merge their aliases.
-2. Remove invalid characters: items called "narrator", "name", "author", "character", or things that are clearly not individuals (e.g., "the house").
-   Note: If a character is a placeholder like "Narrator", and you can identify the character's real name from the list, merge them.
-3. Fix inconsistencies: if a character is described as a "cat" but has "dog" as an alias, remove the incorrect alias.
-4. Normalize names: ensure the main name is the most recognizable one.
-
-Input list: {list}
-Return the cleaned JSON array only: [{"name":"","aliases":[]}]`,
-2:`Describe the appearance of the character based on the text.
-Respond with JSON: {"description":"","clothing":"","appearance":"","expressions":"","poses":""}.
+1. Merge entries that are the same individual (move the other names into the aliases of the main entry).
+2. Remove entries that are not individual characters: pronouns, "name", "aliases", "narrator", generic groups, voices, objects, places, or incidental one-off people with very few paragraphs.
+3. Remove wrong aliases (names of a different character) and pronouns from the aliases.
+4. Keep the most recognizable name as the main name.
+RULES: NEVER add characters that are not in the input list. The output must have the same number of entries or FEWER.
+Return a JSON array only: [{"name":"","aliases":[]}]
+Input list: {list}`,
+2:`Describe the appearance of the character named {name} using ONLY the text below.
+Describe ONLY this character: other people mentioned in the text are different individuals, do not mix their traits into this one. Use only what the text states; leave a field as "" if it is not stated.
+Respond with JSON only: {"description":"","clothing":"","appearance":"","expressions":"","poses":""}
 Character: {name}
 Text: {text}`,
 3:`Identify all places or locations in the text. Return a JSON array of strings.
@@ -70,12 +70,13 @@ Text: {text}`,
 4:`Describe this place based on the text. Respond with JSON: {"description":""}.
 Place: {name}
 Text: {text}`,
-5:`Analyze the scene and identify who appears in it.
+5:`Analyze the scene and identify who appears in it and where.
 Known characters (main name, with alternative names): {chars}
 Known places: {places}
 First-person narrator ("I", "we") is: {narrator}
 Previous scene: {prev}
 Rules: resolve pronouns (he, she, it, they, we, I, you) and alternative names to the correct known character using the text and the previous scene. List ONLY known characters, using their exact main name. Ignore anonymous incidental people.
+Location: choose one of the known places. If the text does not say where it happens, keep the previous scene's location. Use "" only if no known place fits.
 Text: {text}
 Respond with JSON: {"summary":"","characters":[],"location":""}`,
 6:`Write a single-line English image generation prompt for this scene.
@@ -95,15 +96,21 @@ const DEF=()=>{const d=DEF0();try{const x=JSON.parse(localStorage.getItem('epubi
 const idb=new Promise((r,j)=>{const q=indexedDB.open('epubimager',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=j});
 const tx=async(m,f)=>{const d=await idb;return new Promise((r,j)=>{const q=f(d.transaction('p',m).objectStore('p'));q.onsuccess=()=>r(q.result);q.onerror=j})};
 const dbAll=()=>tx('readonly',s=>s.getAll()),dbPut=o=>tx('readwrite',s=>s.put(o)),dbDel=i=>tx('readwrite',s=>s.delete(i));
-const save=()=>{clearTimeout(t0);t0=setTimeout(async()=>{if(P){await dbPut(P);projs=await dbAll();side()}},500)};
+let uidn=0;const uid=()=>'e'+(Date.now()).toString(36)+(++uidn).toString(36)+Math.random().toString(36).slice(2,6);
+const markSaved=()=>{const e=document.getElementById('svs');if(e)e.textContent='✓ Saved '+new Date().toLocaleTimeString()};
+const save=()=>{clearTimeout(t0);t0=setTimeout(async()=>{if(P){await dbPut(P);projs=await dbAll();side();markSaved()}},500)};
 // ---- projects
-async function init(){projs=await dbAll();if(!projs.length){P=DEF();await dbPut(P);projs=[P]}else P=projs[0];render()}
-async function newP(){P=DEF();const n=prompt('Project Name',P.name);if(n)P.name=n;await dbPut(P);projs=await dbAll();render()}
-function load(id){P=projs.find(p=>p.id==id);render()}
+async function init(){projs=await dbAll();if(!projs.length){P=DEF();await dbPut(P);projs=[P]}else P=projs[0];if(!P.text)tab='text';render()}
+async function newP(){tab='text';P=DEF();const n=prompt('Project Name',P.name);if(n)P.name=n;await dbPut(P);projs=await dbAll();render()}
+function load(id){P=projs.find(p=>p.id==id);if(!P.text)tab='text';render()}
 async function ren(){const n=prompt('New Name',P.name);if(n){P.name=n;await dbPut(P);projs=await dbAll();render()}}
 async function del(){if(!confirm('Delete "'+P.name+'"?'))return;await dbDel(P.id);projs=await dbAll();P=projs[0]||DEF();if(!projs.length){await dbPut(P);projs=[P]}render()}
-function expJ(){dl(new Blob([JSON.stringify(P)],{type:'application/json'}),P.name+'.json')}
-function impJ(f){const r=new FileReader();r.onload=async()=>{const o=JSON.parse(r.result);o.id='p'+Date.now();P=Object.assign(DEF(),o);await dbPut(P);projs=await dbAll();render()};r.readAsText(f)}
+function expJ(){const d=new Date().toISOString().slice(0,10);dl(new Blob([JSON.stringify(Object.assign({_app:'epub-imager',_v:2,_exported:new Date().toISOString()},P))],{type:'application/json'}),(P.name||'project')+'_'+d+'.json')}
+async function saveNow(){clearTimeout(t0);await dbPut(P);projs=await dbAll();side();markSaved()}
+async function snap(){const n=prompt('Snapshot name',new Date().toLocaleString());if(n==null)return;await dbPut(P);const c=JSON.parse(JSON.stringify(P));c.id='p'+Date.now();c.name=P.name+' ['+n+']';await dbPut(c);projs=await dbAll();side();markSaved()}
+function expCfg(){const o={_app:'epub-imager-settings',_v:2};for(const k of ['engine','llm','style','template','negative','portrait','portraitP','words','narrator'])o[k]=P[k];dl(new Blob([JSON.stringify(o)],{type:'application/json'}),'epub-imager-settings.json')}
+function impCfg(f){const r=new FileReader();r.onload=async()=>{try{const o=JSON.parse(r.result);if(o._app!='epub-imager-settings')throw Error('Not a settings file');delete o._app;delete o._v;Object.assign(P,o);await dbPut(P);render()}catch(e){alert('Import failed: '+e.message)}};r.readAsText(f)}
+function impJ(f){const r=new FileReader();r.onload=async()=>{try{const o=JSON.parse(r.result);if(!o||typeof o!='object'||(o.text==null&&!o.chars))throw Error('Not an EPUB Imager project file');delete o._app;delete o._v;delete o._exported;o.id='p'+Date.now();P=Object.assign(DEF(),o);if(!P.text)tab='text';await dbPut(P);projs=await dbAll();render()}catch(e){alert('Import failed: '+e.message)}};r.readAsText(f)}
 function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click()}
 // ---- text and scenes
 const blocks=()=>P.text.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
@@ -114,6 +121,8 @@ function bp(i){const s=sc(i),b=blocks();const ch=s.chars.map(id=>P.chars.find(c=
  const pl=P.places.find(x=>x.id==s.place);
  const v={style:P.style,characters:ch,place:pl?pl.name+', '+pl.desc:'',scene:s.notes||b[i].slice(0,1000),text:b[i].slice(0,1000)};
  return P.template.replace(/\{(\w+)\}/g,(m,k)=>v[k]??m)}
+const fp=i=>{const s=sc(i);return s.prompt?(s.prompt+(P.style&&!s.prompt.toLowerCase().includes(P.style.toLowerCase())?', '+P.style:'')):bp(i)};
+const mp=(i,k)=>{const m=((P.scenes[i]||{}).meta||[])[k];return m?m.prompt:''};
 // ---- image generation
 const blobURL=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 async function engineGen(p,signal){const e=P.engine;
@@ -132,8 +141,7 @@ async function engineGen(p,signal){const e=P.engine;
 // ---- LLM (LM Studio) and phases
 async function llm(sys,usr){const L=P.llm,r=await fetch(L.url.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+L.key},signal:phAbort?phAbort.signal:undefined,body:JSON.stringify({model:L.model||undefined,temperature:+L.temp,messages:[{role:'system',content:sys},{role:'user',content:usr}]})});
  if(!r.ok)throw Error(await r.text());let t=(await r.json()).choices[0].message.content;return t.replace(/<(think|thought|analysis|details)>[\s\S]*?<\/\1>/gi,'').trim()}
-const jparse=(t,def=[])=>{
- console.log("Raw LLM response:", t);
+let jparse=(t,def=[])=>{
  try{
   // Clean thinking/analysis tags
   t = t.replace(/<(analysis|thought|think|details)>[\s\S]*?<\/\1>/gi,'').trim();
@@ -143,8 +151,9 @@ const jparse=(t,def=[])=>{
   if(m){
     let s=m[0].replace(/,\s*([\]}])/g,'$1');
     try{ return JSON.parse(s); }catch(e){
-      const strings = s.match(/"[^"\\]*(?:\\.[^"\\]*)*"/g);
-      if(strings) return strings.map(x => x.slice(1, -1));
+      const objs=s.match(/\{[^{}]*\}/g);if(objs){const r=[];for(const o of objs){try{r.push(JSON.parse(o))}catch(e2){}}if(r.length)return r}
+      const strings=(s.match(/"[^"\\]*(?:\\.[^"\\]*)*"(?!\s*:)/g)||[]).map(x=>x.slice(1,-1)).filter(x=>x&&!JUNKW.test(x));
+      if(strings.length) return strings;
     }
   }
   const names = [];
@@ -168,26 +177,31 @@ const jparse=(t,def=[])=>{
  }
 };
 const chunks=()=>{const o=[];let c='';for(const b of blocks()){if(c&&c.length+b.length>P.llm.chunk){o.push(c);c=''}c+=b+'\n\n'}if(c)o.push(c);return o};
-const st=(n,t)=>{const e=document.getElementById('st'+n);if(e)e.textContent=t};
+const st=(n,t)=>{LT='P'+n+' '+t;const e=document.getElementById('st'+n);if(e)e.textContent=t};
 // ---- aliases
 const PRON=new Set(['i','me','my','mine','myself','you','your','yours','yourself','he','him','his','himself','she','her','hers','herself','it','its','itself','we','us','our','ours','ourselves','they','them','their','theirs','themselves','one','someone','somebody','anyone','anybody','everyone','everybody','nobody','who','whom','this','that','these','those','eu','tu','vostede','el','ela','eles','elas','nós','nos','te','lle','lles','yo','tú','él','ella','ellos','ellas','usted']);
 const GEN=/^(humans?|people|persons?|voices?|crowd|group|others|man|men|woman|women|boys?|girls?|child|children|kids?|strangers?|figures?|creatures?)$/i;
+const JUNKW=/^(name|aliases?|characters?|summary|location|description|clothing|appearance|expressions|poses|text|json|string|null|none|unknown|n\/a)$/i;
 const strip=n=>String(n||'').trim().replace(/^(the|a|an)\s+/i,'').replace(/[.,;:!?]+$/,'').trim();
 const cnames=c=>[c.name,...String(c.alias||'').split(/[,;|]/)].map(strip).filter(Boolean);
 const esc2=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const rx=c=>{const n=cnames(c).filter(x=>x.length>1);return new RegExp('(^|[^\\p{L}\\p{N}])('+(n.length?n.map(esc2).join('|'):'(?!)')+')(?![\\p{L}\\p{N}])','iu')};
-const mentions=(x,max=3500)=>{const r=rx(typeof x=='string'?{name:x}:x);let o='';for(const b of blocks())if(r.test(b)){if(o.length+b.length>max)break;o+=b+'\n\n'}return o||'(no mentions)'};
+const mentions=(x,max)=>{max=max||+P.llm.excerpt||3500;const r=rx(typeof x=='string'?{name:x}:x),all=blocks().filter(b=>r.test(b));
+ if(!all.length){mentions.info='0 paragraphs';return '(no mentions)'}
+ let pick=all;const tot=all.reduce((a,b)=>a+b.length+2,0);
+ if(tot>max){const n=Math.max(1,Math.floor(max/(tot/all.length))),step=all.length/n;pick=[];for(let k=0;k<n;k++)pick.push(all[Math.floor(k*step)])}
+ mentions.info=pick.length+' of '+all.length+' paragraphs';return pick.join('\n\n')+'\n\n'};
 const pcounts=()=>{const bl=blocks();return P.chars.map(c=>{const r=rx(c);return bl.filter(b=>r.test(b)).length})};
-function rareChars(auto){const n=+P.llm.minMent||0,cn=pcounts();return P.chars.filter((c,i)=>(!auto||c.auto)&&(PRON.has(strip(c.name).toLowerCase())||cn[i]<(GEN.test(strip(c.name))?n*3:n)))}
+function rareChars(auto){const n=+P.llm.minMent||0,cn=pcounts();return P.chars.filter((c,i)=>(!auto||c.auto)&&(PRON.has(strip(c.name).toLowerCase())||JUNKW.test(strip(c.name))||cn[i]<(GEN.test(strip(c.name))?n*3:n)))}
 function pruneChars(auto){const r=rareChars(auto),ids=new Set(r.map(c=>c.id));P.chars=P.chars.filter(c=>!ids.has(c.id));for(const k in P.scenes)P.scenes[k].chars=(P.scenes[k].chars||[]).filter(id=>!ids.has(id));return r.map(c=>c.name)}
 async function pruneUI(){const r=rareChars(false);if(!r.length)return alert('No rare characters or pronouns found.');if(!confirm('Remove '+r.length+' characters?\n\n'+r.map(c=>c.name).join(', ')))return;pruneChars(false);await dbPut(P);render()}
 function addChars(arr){if(!Array.isArray(arr))arr=Object.values(arr).flat();let n=0;
- for(const x of arr){const o=typeof x=='string'?{name:x}:x||{};const nm=strip(o.name||o.nome);if(!nm||PRON.has(nm.toLowerCase()))continue;
+ for(const x of arr){const o=typeof x=='string'?{name:x}:x||{};const nm=strip(o.name||o.nome);if(!nm||PRON.has(nm.toLowerCase())||JUNKW.test(nm))continue;
   let al=o.aliases||o.alias||o.alternative_names||[];if(!Array.isArray(al))al=String(al).split(/[,;|]/);
   al=[...new Set(al.map(strip).filter(a=>a&&!PRON.has(a.toLowerCase())&&a.toLowerCase()!=nm.toLowerCase()))];
   const all=[nm,...al].map(a=>a.toLowerCase()),ex=P.chars.find(c=>cnames(c).some(a=>all.includes(a.toLowerCase())));
   if(ex){const have=cnames(ex).map(a=>a.toLowerCase()),add=[nm,...al].filter(a=>!have.includes(a.toLowerCase()));if(add.length)ex.alias=[...String(ex.alias||'').split(/[,;|]/).map(t=>t.trim()).filter(Boolean),...add].join(', ')}
-  else{P.chars.push({id:'e'+Date.now()+Math.random().toString(36).slice(2,6),name:nm,alias:al.join(', '),auto:true});n++}}return n}
+  else{P.chars.push({id:uid(),name:nm,alias:al.join(', '),auto:true});n++}}return n}
 const prevOf=s=>'Summary: '+(s.notes||'')+'. Characters: '+((s.chars||[]).map(id=>(P.chars.find(c=>c.id==id)||{}).name).filter(Boolean).join(', ')||'unknown')+'. Location: '+((P.places.find(x=>x.id==s.place)||{}).name||'unknown');
 // ---- end aliases
 const seg=i=>{const p=pts(),k=p.indexOf(i),a=k>0?p[k-1]+1:0;return blocks().slice(a,i+1).filter(x=>!/^#\s/.test(x)).join('\n\n').slice(-3000)};
@@ -195,72 +209,69 @@ const fv=v=>v==null?'':Array.isArray(v)?v.map(fv).filter(Boolean).join(', '):typ
 const emp=x=>!x||String(x).includes('[object Object]');
 const FL={description:'desc',clothing:'cloth',appearance:'look',expressions:'expr',poses:'pose'};
 function addNames(kind,arr){if(!Array.isArray(arr))arr=Object.values(arr).flat();let n=0;for(const x of arr){const nm=String(typeof x=='string'?x:(x.nome||x.name||'')).trim();
- if(nm&&!P[kind].some(c=>(c.name||'').toLowerCase()==nm.toLowerCase())){P[kind].push({id:'e'+Date.now()+Math.random().toString(36).slice(2,6),name:nm});n++}}return n}
-async function llmPrompt(i){const s=sc(i),q=tab=='scenes';busy['l'+i]=1;q&&render();
+ if(nm&&!JUNKW.test(nm)&&!P[kind].some(c=>(c.name||'').toLowerCase()==nm.toLowerCase())){P[kind].push({id:uid(),name:nm});n++}}return n}
+async function llmPrompt(i){const s=sc(i),q=tab=='scenes';LT='P6 scene '+(i+1);busy['l'+i]=1;q&&render();
  try{const d=bp(i), tpl=P.llm.ph[6]||"";
   const prompt=tpl.includes('{text}')?tpl.replace('{draft}',d).replace('{text}',seg(i)):tpl+'\nDraft: '+d+'\nText: '+seg(i);
   s.prompt=await llm("Output ONLY the prompt string.", prompt);await dbPut(P)}
  catch(e){delete busy['l'+i];if(q){alert('LLM Error: '+e.message);render();return}throw e}
  delete busy['l'+i];q&&render()}
 async function llmAll(){for(const i of pts()){if(!sc(i).off&&!sc(i).prompt)await llmPrompt(i)}}
-async function describe(c,ph,M){const all=mentions(c),has=all!='(no mentions)';
- const fill=(o,add)=>{let k2=0;for(const k in M){const v=fv(o[k]);if(v&&(add?emp(c[M[k]]):(P.llm.over||emp(c[M[k]])))){c[M[k]]=v;k2++}}return k2};
- const mk=(key,txt)=>{const t=P.llm.ph[key]||'';return t.includes('{text}')?t.replace('{name}',c.name).replace('{text}',txt):t+'\nName: '+c.name+'\nText: '+txt};
- if(has)fill(jparse(await llm('Output ONLY JSON object.',mk(ph,all)),{}));
- if(P.llm.invent!==false&&emp(c.desc)&&emp(c.look)){const ctx=(has?all:'(no mentions)')+'\n\nBook beginning:\n'+blocks().join('\n\n').slice(0,1500);
-  return fill(jparse(await llm('Output ONLY JSON object.',mk('i'+ph,ctx)),{}),true)?1:0}return 0}
+async function describe(c,ph,M){
+ const SYN={description:['description','desc','descricion'],clothing:['clothing','clothes','outfit'],appearance:['appearance','look','looks'],expressions:['expressions','expression'],poses:['poses','pose','posture','postures']};
+ const all=mentions(c),has=all!='(no mentions)';c.dinfo='Source: '+mentions.info+(has?' that mention '+cnames(c).join(' / '):'')+' (excerpt limit '+(+P.llm.excerpt||3500)+' chars)';
+ const fill=(o,add)=>{if(Array.isArray(o))o=o[0]||{};if(!o||typeof o!='object')return 0;const nk={};for(const k in o)nk[k.toLowerCase().replace(/[^a-z]/g,'')]=o[k];let n=0;
+  for(const k in M){let v='';for(const a of (SYN[k]||[k]))if(nk[a]!=null&&fv(nk[a])){v=fv(nk[a]);break}if(v&&(add?emp(c[M[k]]):(P.llm.over||emp(c[M[k]])))){c[M[k]]=v;n++}}return n};
+ const mk=(key,txt)=>{const t=P.llm.ph[key]||'';return t.includes('{text}')?t.split('{name}').join(c.name).replace('{text}',()=>txt):t+'\nName: '+c.name+'\nText: '+txt};
+ if(has){const n=fill(jparse(await llm('Output ONLY JSON object.',mk(ph,all)),{}));c.dinfo+=' → '+n+' fields filled'}
+ if(P.llm.invent!==false&&emp(c.desc)&&emp(c.look)){const ctx=(has?all:'(no mentions)')+'\n\nBook beginning:\n'+blocks().join('\n\n').slice(0,1500);LT+=' (invent)';
+  const n=fill(jparse(await llm('Output ONLY JSON object.',mk('i'+ph,ctx)),{}),true);if(n)c.dinfo+=' → INVENTED '+n+' fields';return n?1:0}return 0}
+async function redescribe(k,id){const c=P[k].find(x=>x.id==id),o=P.llm.over;busy['d'+id]=1;render();P.llm.over=true;LT='regen '+c.name;
+ try{await describe(c,k=='chars'?2:4,k=='chars'?FL:{description:'desc'})}catch(e){alert('Error: '+e.message)}P.llm.over=o;delete busy['d'+id];await dbPut(P);render()}
+// ---- debug log
+let LT='',LASTWF='';const LOG=[];
+const logAdd=e=>{e.time=new Date().toLocaleTimeString();e.label=e.label||LT;LOG.unshift(e);if(LOG.length>300)LOG.pop();return e};
+const llmRaw=llm;llm=async function(sys,usr){const t=Date.now(),e=logAdd({kind:'LLM',sys,usr});try{e.out=await llmRaw(sys,usr);e.ms=Date.now()-t;return e.out}catch(x){e.err=x.message;e.ms=Date.now()-t;throw x}};
+const jp0=jparse;jparse=(t,d)=>{const r=jp0(t,d);if(LOG[0]&&LOG[0].kind=='LLM')LOG[0].parsed=r;return r};
+const bw0=buildWf;buildWf=function(e,p){const w=bw0(e,p);LASTWF=JSON.stringify(w,null,1);return w};
+const eg0=engineGen;engineGen=async function(p,signal){const t=Date.now(),e=logAdd({kind:'IMAGE',prompt:p,negative:P.negative,engine:P.engine.type+(P.engine.type=='comfyui'?' / '+P.engine.wf:''),size:P.engine.w+'x'+P.engine.h});
+ try{const r=await eg0(p,signal);e.ms=Date.now()-t;if(P.engine.type=='comfyui')e.workflow=LASTWF;return r}catch(x){e.err=x.message;e.ms=Date.now()-t;if(P.engine.type=='comfyui')e.workflow=LASTWF;throw x}};
+function dlLog(){dl(new Blob([JSON.stringify(LOG,null,1)],{type:'application/json'}),'epub-imager-log.json')}
 const PH={
 1:async()=>{const cs=chunks();if(!cs.length||(cs.length==1&&!cs[0].trim()))throw Error("The project has no text. Import a book first.");let n=0;for(let k=0;k<cs.length;k++){st(1,`Block ${k+1}/${cs.length}…`);const t=P.llm.ph[1]||"";const prompt=t.includes('{text}')?t.replace('{text}',cs[k]):t+'\n\nText:\n'+cs[k];n+=addChars(jparse(await llm("Output ONLY JSON array.",prompt)))}const rm=pruneChars(true);return n+' new'+(rm.length?', '+rm.length+' rare/generic discarded':'')},
 1.5:async()=>{
-  st(1.5, `Analyzing ${P.chars.length} characters…`);
-  const list = P.chars.filter(c => c && c.name).map(c => ({name: c.name, aliases: String(c.alias||'').split(/[,;|]/).map(t=>t.trim()).filter(Boolean)}));
-  const prompt = (P.llm.ph[1.5]||"").replace('{list}', JSON.stringify(list));
-  const cleaned = jparse(await llm("Output ONLY JSON array.", prompt));
-  if(!Array.isArray(cleaned)) throw Error("LLM did not return a valid list. Try again.");
-
-  const oldChars = [...P.chars]; P.chars = [];
-  cleaned.forEach(raw => {
-    const c = typeof raw === 'string' ? {name: raw, aliases: []} : raw;
-    if(!c || !c.name) return;
-
-    const name = strip(c.name);
-    if(!name) return;
-
-    const existing = oldChars.find(oc => {
-      if(!oc || !oc.name) return false;
-      const target = name.toLowerCase();
-      const ocName = String(oc.name).toLowerCase();
-      const ocAlias = String(oc.alias||'').toLowerCase();
-      return ocName === target || ocAlias.includes(target);
-    });
-
-    P.chars.push({
-      id: existing ? existing.id : 'e' + Date.now() + Math.random().toString(36).slice(2, 6),
-      name: name,
-      alias: Array.isArray(c.aliases) ? c.aliases.join(', ') : (c.aliases || ''),
-      desc: existing ? existing.desc : '',
-      cloth: existing ? existing.cloth : '',
-      look: existing ? existing.look : '',
-      expr: existing ? existing.expr : '',
-      pose: existing ? existing.pose : '',
-      ports: existing ? existing.ports : [],
-      ps: existing ? existing.ps : 0
-    });
-  });
-  return P.chars.length + ' characters after cleanup';
-},
+ const old=P.chars,cn=pcounts();st(1.5,`Analyzing ${old.length} characters…`);
+ const list=old.map((c,i)=>({name:c.name,aliases:String(c.alias||'').split(/[,;|]/).map(t=>t.trim()).filter(Boolean),paragraphs:cn[i]}));
+ const cleaned=jparse(await llm("Output ONLY JSON array.",(P.llm.ph[1.5]||'').replace('{list}',()=>JSON.stringify(list))));
+ if(!Array.isArray(cleaned)||!cleaned.length)throw Error("LLM did not return a valid list. Nothing was changed (see Debug tab).");
+ const out=[],low=a=>String(a).toLowerCase();
+ for(const raw of cleaned){const o=typeof raw=='string'?{name:raw}:raw||{};const name=strip(o.name);if(!name||PRON.has(low(name))||JUNKW.test(name))continue;
+  let al=o.aliases||o.alias||[];if(!Array.isArray(al))al=String(al).split(/[,;|]/);
+  al=[...new Set(al.map(strip).filter(a=>a&&!PRON.has(low(a))&&!JUNKW.test(a)&&low(a)!=low(name)))];
+  const names=[name,...al].map(low);let t=out.find(c=>cnames(c).some(a=>names.includes(low(a))));
+  if(t){const have=cnames(t).map(low);const add=[name,...al].filter(a=>!have.includes(low(a)));if(add.length)t.alias=[t.alias,...add].filter(Boolean).join(', ')}
+  else{t={id:uid(),name,alias:al.join(', '),desc:'',cloth:'',look:'',expr:'',pose:'',ports:[],ps:0,auto:true};out.push(t)}
+  for(const c of old){if(t._src&&t._src.has(c.id))continue;if(cnames(c).some(a=>names.includes(low(a)))){(t._src=t._src||new Set()).add(c.id);
+   for(const f of ['desc','cloth','look','expr','pose'])if(!t[f]&&c[f])t[f]=c[f];if(c.ports&&c.ports.length&&!t.ports.length){t.ports=c.ports.slice();t.pm=(c.pm||[]).slice();t.ps=c.ps||0}}}}
+ if(out.length>old.length)throw Error(`The cleaned list has MORE characters (${out.length}) than the original (${old.length}). Nothing was changed. See the Debug tab for the prompt and response.`);
+ const map=new Map();for(const t of out)for(const id of (t._src||[]))map.set(id,t.id);out.forEach(t=>delete t._src);
+ for(const k in P.scenes)P.scenes[k].chars=[...new Set((P.scenes[k].chars||[]).map(id=>map.get(id)).filter(Boolean))];
+ P.chars=out;return out.length+' characters after cleanup (was '+old.length+')'},
 2:async()=>{let n=0,iv=0;for(const c of P.chars){st(2,`${++n}/${P.chars.length} ${c.name}…`);iv+=await describe(c,2,FL)}return n+' described'+(iv?' ('+iv+' invented)':'')},
 3:async()=>{const cs=chunks();if(!cs.length)throw Error("Project has no text");let n=0;for(let k=0;k<cs.length;k++){st(3,`Block ${k+1}/${cs.length}…`);const t=P.llm.ph[3]||"";const prompt=t.includes('{text}')?t.replace('{text}',cs[k]):t+'\n\nText:\n'+cs[k];n+=addNames('places',jparse(await llm("Output ONLY JSON array.",prompt)))}return n+' new'},
 4:async()=>{let n=0,iv=0;for(const c of P.places){st(4,`${++n}/${P.places.length} ${c.name}…`);iv+=await describe(c,4,{description:'desc'})}return n+' described'+(iv?' ('+iv+' invented)':'')},
-5:async()=>{const p=pts().filter(i=>!sc(i).off),cn=P.chars.map(c=>c.name+(c.alias?' (also: '+c.alias+')':'')).join('; '),pn=P.places.map(c=>c.name).join(', ');let n=0,prev='none (first scene)';
+5:async()=>{const p=pts().filter(i=>!sc(i).off),cn=P.chars.map(c=>c.name+(c.alias?' (also: '+c.alias+')':'')).join('; '),pn=P.places.map(c=>c.name).join(', ');let n=0,prev='none (first scene)',lastPlace='';
  const findC=x=>{const t=strip(x).toLowerCase();return P.chars.find(c=>cnames(c).some(a=>a.toLowerCase()==t))};
  for(const i of p){st(5,`Scene ${++n}/${p.length}…`);const s=sc(i);
-  if(!emp(s.notes)&&!P.llm.over){prev=prevOf(s);continue}
+  if(!emp(s.notes)&&!P.llm.over){prev=prevOf(s);lastPlace=s.place||lastPlace;continue}
   const t=P.llm.ph[5]||'',nar=P.narrator||'unknown',sg=seg(i);
   const prompt=t.includes('{text}')?t.replace('{chars}',()=>cn).replace('{places}',()=>pn).replace('{prev}',()=>prev).replace('{narrator}',()=>nar).replace('{text}',()=>sg):t+'\nCharacters: '+cn+'\nPlaces: '+pn+'\nPrevious scene: '+prev+'\nText: '+sg;
   const o=jparse(await llm("Output ONLY JSON object.",prompt));
   s.notes=fv(o.summary);s.chars=[...new Set((o.characters||[]).map(x=>findC(typeof x=='string'?x:(x&&x.name)||'')).filter(Boolean).map(c=>c.id))];
-  const pl=P.places.find(c=>(c.name||'').toLowerCase()==String(o.location||'').toLowerCase());s.place=pl?pl.id:'';prev=prevOf(s)}return n+' scenes'},
+  const lq=String(o.location||'').toLowerCase().trim();let pl=lq&&P.places.find(c=>(c.name||'').toLowerCase()==lq);
+  if(!pl&&lq)pl=P.places.find(c=>{const q=(c.name||'').toLowerCase();return q&&(lq.includes(q)||q.includes(lq))});
+  if(pl){s.place=pl.id;s.placeInh=false}else if(P.llm.carry!==false&&lastPlace){s.place=lastPlace;s.placeInh=true}else{s.place='';s.placeInh=false}
+  lastPlace=s.place||lastPlace;prev=prevOf(s)}return n+' scenes (places inherited from the previous scene when not detected)'},
 6:async()=>{const p=pts().filter(i=>!sc(i).off);let n=0;for(const i of p){st(6,`Scene ${++n}/${p.length}…`);if(!sc(i).prompt||P.llm.over)await llmPrompt(i)}return n+' prompts'},
 7:async()=>{const p=pts().filter(i=>!sc(i).off&&!sc(i).imgs.length);let n=0;for(const i of p){st(7,`Image ${++n}/${p.length}…`);if(sc(i).off||sc(i).imgs.length)continue;await gen(i,phAbort&&phAbort.signal)}return n+' images generated'},
 8:async()=>{await expE();return 'EPUB with images created'}};
@@ -268,7 +279,7 @@ let phRun=0,phRunning=0,phAbort=null;
 async function runPh(n){if(phRun)return 'busy';phRun=1;phRunning=n;phAbort=new AbortController();let result='success';try{st(n,'Running…');const r=await PH[n]();await dbPut(P);st(n,'✓ '+r)}catch(e){if(e.name=='AbortError'||(phAbort&&phAbort.signal.aborted)){st(n,'Stopped');result='stopped'}else{st(n,'Error: '+e.message);result='error'}}finally{phRun=0;phRunning=0;phAbort=null;render()}return result}
 async function runAll(){if(phRun)return alert('A phase is already running.');for(const n of [1,1.5,2,3,4,5,6,7,8]){const result=await runPh(n);if(result!='success')break}}
 function stopPh(){if(!phRun||!phAbort)return;phAbort.abort();if(phRunning)st(phRunning,'Stopping…')}
-async function gen(i,signal){busy[i]=1;render();try{const s=sc(i);s.imgs.push(await engineGen(bp(i),signal));s.sel=s.imgs.length-1;await dbPut(P)}catch(e){if(!signal)alert('Error: '+e.message);throw e}finally{delete busy[i];render()}}
+async function gen(i,signal){busy[i]=1;render();try{const s=sc(i);LT='scene '+(i+1);const p=fp(i);const img=await engineGen(p,signal);s.imgs.push(img);(s.meta=s.meta||[])[s.imgs.length-1]={prompt:p,negative:P.negative,engine:P.engine.type+(P.engine.type=='comfyui'?' / '+P.engine.wf:''),size:P.engine.w+'x'+P.engine.h,t:new Date().toLocaleString()};s.sel=s.imgs.length-1;await dbPut(P)}catch(e){if(!signal)alert('Error: '+e.message);throw e}finally{delete busy[i];render()}}
 async function genAll(){for(const i of pts()){if(!sc(i).off&&!sc(i).imgs.length)await gen(i)}}
 // ---- EPUB
 function chapters(mode){const b=blocks(),pp=new Set(pts()),ch=[{t:P.name,h:''}],imgs=[];
@@ -337,7 +348,7 @@ const cdesc=c=>[c.name,c.desc,c.cloth&&'wearing '+c.cloth,c.look,c.expr&&'expres
 async function portrait(k,id){const c=P[k].find(x=>x.id==id),e=P.engine,w=e.w,h=e.h,pl=k=='places';busy['c'+id]=1;render();
  e.w=pl?Math.max(w,h):Math.min(w,h);e.h=pl?Math.min(w,h):Math.max(w,h);let ok=true;
  try{const v={style:P.style,character:cdesc(c),place:[c.name,c.desc].filter(Boolean).join(', ')};
-  const p=(pl?P.portraitP:P.portrait).replace(/\{(\w+)\}/g,(m,x)=>v[x]??m);(c.ports=c.ports||[]).push(await engineGen(p));c.ps=c.ports.length-1;await dbPut(P)}
+  const p=(pl?P.portraitP:P.portrait).replace(/\{(\w+)\}/g,(m,x)=>v[x]??m);LT='portrait '+c.name;(c.ports=c.ports||[]).push(await engineGen(p));(c.pm=c.pm||[])[c.ports.length-1]=p;c.ps=c.ports.length-1;await dbPut(P)}
  catch(x){ok=false;alert('Error in portrait of '+c.name+': '+x.message)}
  e.w=w;e.h=h;delete busy['c'+id];render();return ok}
 async function portraitAll(k){for(const c of P[k]){if(!(c.ports||[]).length&&!await portrait(k,c.id))break}}
@@ -354,15 +365,17 @@ const ta=(l,p,v)=>`<label>${l}</label><textarea data-p="${p}">${esc(v)}</textare
 function side(){$('#side').innerHTML=`<b>Projects</b><div style="margin:8px 0">${projs.map(p=>`<div class="pi ${p.id==P.id?'on':''}" onclick="load('${p.id}')">${esc(p.name)}</div>`).join('')}</div>
 ${!P.text?'<div class="card" style="border-color:#c33;padding:8px;font-size:12px">⚠ The project has no text. Import a .txt or .epub.</div>':''}
 <div class="row"><button class="pri" onclick="newP()">+ New</button><button onclick="ren()">Rename</button><button onclick="del()">Delete</button></div>
-<div class="row" style="margin-top:8px"><button onclick="save();expJ()">Export .json</button><button onclick="$('#fj').click()">Import .json</button></div>
-<input id="fj" type="file" accept=".json" hidden onchange="impJ(this.files[0])"><p class="m">Saved automatically in the browser (IndexedDB). Export .json for backups.</p>`}
-function ent(k,fields,lbl){const cnt=k=='chars'?pcounts():[];return `<button class="pri" onclick="addE('${k}')">+ Add ${lbl}</button><button class="pri" style="margin-left:8px" onclick="portraitAll('${k}')">Create all portraits</button>${k=='chars'?'<button style="margin-left:8px" onclick="pruneUI()" title="Removes pronouns and characters appearing in fewer paragraphs than the minimum (see Phases tab)">Remove rare characters</button>':''}<div style="margin-top:12px">${P[k].map((c,ci)=>`<div class="card"><div class="row"><b style="flex:1">${esc(c.name||'(no name)')}</b>${k=='chars'?`<span class="m">${cnt[ci]} paragraphs</span>`:''}<button onclick="portrait('${k}','${c.id}')" ${busy['c'+c.id]?'disabled':''}>${busy['c'+c.id]?'Generating…':'Create Portrait'}</button><button onclick="delE('${k}','${c.id}')">Delete</button></div>${c.ports&&c.ports.length?`<div class="row" style="margin-bottom:8px">${c.ports.map((d,j)=>`<img class="th ${j==c.ps?'on':''}" style="width:${k=='chars'?80:120}px;height:${k=='chars'?100:80}px" src="${d}" data-zoom data-use="pickP('${k}','${c.id}',${j})">`).join('')}</div>`:''}<div class="g">${fields.map(([f,l])=>`<div><label>${l}</label><textarea style="min-height:50px" data-l="${k}" data-id="${c.id}" data-f="${f}">${esc(c[f])}</textarea></div>`).join('')}</div></div>`).join('')}</div>`}
-function addE(k){P[k].push({id:'e'+Date.now(),name:'New'});save();render()}
+<div class="row" style="margin-top:8px"><button class="pri" onclick="saveNow()" title="Ctrl+S">Save now</button><button onclick="snap()" title="Stores a copy of the current state as a new project">Snapshot</button></div>
+<div class="row" style="margin-top:8px"><button onclick="saveNow();expJ()">Export project</button><button onclick="$('#fj').click()">Import project</button></div>
+<div class="row" style="margin-top:8px"><button onclick="expCfg()">Export settings</button><button onclick="$('#fc').click()">Import settings</button></div><input id="fc" type="file" accept=".json" hidden onchange="impCfg(this.files[0]);this.value=''">
+<input id="fj" type="file" accept=".json" hidden onchange="impJ(this.files[0])"><p class="m">Saved automatically in the browser (IndexedDB). Project file = text, characters, places, scenes, images, engine, LLM and prompts. Settings file = engine, LLM and prompts only. API keys are included in both files.</p>`}
+function ent(k,fields,lbl){const cnt=k=='chars'?pcounts():[];return `<button class="pri" onclick="addE('${k}')">+ Add ${lbl}</button><button class="pri" style="margin-left:8px" onclick="portraitAll('${k}')">Create all portraits</button>${k=='chars'?'<button style="margin-left:8px" onclick="pruneUI()" title="Removes pronouns and characters appearing in fewer paragraphs than the minimum (see Phases tab)">Remove rare characters</button>':''}<div style="margin-top:12px">${P[k].map((c,ci)=>`<div class="card"><div class="row"><b style="flex:1">${esc(c.name||'(no name)')}</b>${k=='chars'?`<span class="m">${cnt[ci]} paragraphs</span>`:''}<button onclick="portrait('${k}','${c.id}')" ${busy['c'+c.id]?'disabled':''}>${busy['c'+c.id]?'Generating…':'Create Portrait'}</button><button onclick="redescribe('${k}','${c.id}')" ${busy['d'+c.id]?'disabled':''} title="Re-run the description prompt for this one only (overwrites its fields)">${busy['d'+c.id]?'Describing…':'Regenerate description'}</button><button onclick="delE('${k}','${c.id}')">Delete</button></div>${c.dinfo?`<div class="m" style="margin-bottom:6px">${esc(c.dinfo)}</div>`:''}${c.ports&&c.ports.length?`<div class="row" style="margin-bottom:8px">${c.ports.map((d,j)=>`<img class="th ${j==c.ps?'on':''}" style="width:${k=='chars'?80:120}px;height:${k=='chars'?100:80}px" src="${d}" data-pr="${esc((c.pm&&c.pm[j])||'')}" data-zoom data-use="pickP('${k}','${c.id}',${j})">`).join('')}</div>`:''}<div class="g">${fields.map(([f,l])=>`<div><label>${l}</label><textarea style="min-height:50px" data-l="${k}" data-id="${c.id}" data-f="${f}">${esc(c[f])}</textarea></div>`).join('')}</div></div>`).join('')}</div>`}
+function addE(k){P[k].push({id:uid(),name:'New'});save();render()}
 function delE(k,id){P[k]=P[k].filter(x=>x.id!=id);save();render()}
 function tg(i,id){const s=sc(i),k=s.chars.indexOf(id);k<0?s.chars.push(id):s.chars.splice(k,1);save();render()}
 function pick(i,k){sc(i).sel=k;save();render()}
 const VIEWS={
-text:()=>`<div class="row"><button onclick="$('#ft').click()">Import .txt</button><button onclick="$('#fe').click()">Import .epub</button>
+text:()=>`${!P.text?'<div class="card" style="border-color:var(--ac)"><b>Step 1 — Import your book</b><p class="m">Import an .epub or .txt (or drag &amp; drop it anywhere), or paste the text below. Then go to the Phases tab.</p><div class="row"><button class="pri" onclick="$(\'#fe\').click()">Import .epub</button><button onclick="$(\'#ft\').click()">Import .txt</button></div></div>':''}<div class="row"><button onclick="$('#ft').click()">Import .txt</button><button onclick="$('#fe').click()">Import .epub</button>
 <input id="ft" type="file" accept=".txt,.md" hidden onchange="readTxt(this.files[0])"><input id="fe" type="file" accept=".epub" hidden onchange="impE(this.files[0])">
 <span style="flex:1"></span><span class="m">${P.text.split(/\s+/).filter(Boolean).length} words · ${blocks().length} paragraphs · ${pts().length} images</span></div>
 <label>Text (separate paragraphs with a blank line; lines starting with "# " are chapter titles)</label><textarea data-p="text" style="min-height:55vh">${esc(P.text)}</textarea>
@@ -371,11 +384,12 @@ chars:()=>ent('chars',[['name','Name'],['alias','Alternative names (comma separa
 places:()=>ent('places',[['name','Name'],['desc','Description (atmosphere, light, details)']],'place'),
 scenes:()=>{const b=blocks(),p=pts();return `<div class="row"><button class="pri" onclick="genAll()">Generate missing images</button><button onclick="llmAll()">Generate missing prompts (LLM)</button><span class="m">${p.length} image positions</span></div><div style="margin-top:12px">${p.map(i=>{const s=sc(i);return `<div class="card"><div class="m">After paragraph ${i+1}: «${esc(b[i].slice(0,140))}…»</div><label style="margin:4px 0"><input type="checkbox" style="width:auto" ${s.off?'':'checked'} onchange="sc(${i}).off=!this.checked;save()"> Illustrate this scene</label>
 <label>Characters in scene</label>${P.chars.map(c=>`<span class="chip ${s.chars.includes(c.id)?'on':''}" onclick="tg(${i},'${c.id}')">${esc(c.name)}</span>`).join('')||'<span class="m">Create characters first</span>'}
-<label>Place</label><select data-s="place" data-i="${i}"><option value="">—</option>${P.places.map(x=>`<option value="${x.id}" ${s.place==x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+<label>Place${s.placeInh?' (inherited from the previous scene)':''}</label><select data-s="place" data-i="${i}"><option value="">—</option>${P.places.map(x=>`<option value="${x.id}" ${s.place==x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
 <label>Scene notes (action, light, shot)</label><textarea data-s="notes" data-i="${i}" style="min-height:45px">${esc(s.notes)}</textarea>
 <label>Prompt (empty = automatic)</label><textarea data-s="prompt" data-i="${i}" placeholder="${esc(bp(i))}">${esc(s.prompt)}</textarea>
+<label>Exact prompt that will be sent to the image engine</label><textarea readonly style="min-height:60px;opacity:.85">${esc(fp(i))}</textarea><div class="m">Negative: ${esc(P.negative)} · Engine: ${esc(P.engine.type)}${P.engine.type=='comfyui'?' / '+esc(P.engine.wf):''} · ${P.engine.w}×${P.engine.h}</div>
 <div class="row" style="margin-top:8px"><button class="pri" onclick="gen(${i})" ${busy[i]?'disabled':''}>${busy[i]?'Generating…':s.imgs.length?'Regenerate':'Generate'}</button><button onclick="llmPrompt(${i})" ${busy['l'+i]?'disabled':''}>${busy['l'+i]?'Thinking…':'Prompt with LLM'}</button>
-${s.imgs.map((d,k)=>`<img class="th ${k==s.sel?'on':''}" src="${d}" data-zoom data-use="pick(${i},${k})">`).join('')}</div></div>`}).join('')}</div>`},
+${s.imgs.map((d,k)=>`<img class="th ${k==s.sel?'on':''}" src="${d}" data-pr="${esc(mp(i,k))}" data-zoom data-use="pick(${i},${k})">`).join('')}</div></div>`}).join('')}</div>`},
 prompts:()=>`<div style="max-width:800px">${ta('Global Style','style',P.style)}${ta('Prompt Template (variables: {style} {characters} {place} {scene} {text})','template',P.template)}${ta('Negative Prompt (A1111)','negative',P.negative)}${ta('Character Portrait Template (variables: {style} {character})','portrait',P.portrait)}${ta('Place Portrait Template (variables: {style} {place})','portraitP',P.portraitP)}<p class="m">Each scene can override the prompt in the Scenes tab.</p>${bar('')}</div>`,
 engine:()=>{const e=P.engine;return `<div style="max-width:560px"><label>Generation Engine</label><select data-p="engine.type" onchange="P.engine.type=this.value;save();render()">
 <option value="pollinations" ${e.type=='pollinations'?'selected':''}>Pollinations (Free, no key)</option><option value="openai" ${e.type=='openai'?'selected':''}>OpenAI compatible API (/images/generations)</option><option value="a1111" ${e.type=='a1111'?'selected':''}>Stable Diffusion WebUI / Forge (A1111)</option><option value="comfyui" ${e.type=='comfyui'?'selected':''}>ComfyUI</option></select>
@@ -385,31 +399,36 @@ ${e.type!='a1111'&&e.type!='comfyui'?inp('Model / checkpoint (optional on Pollin
 llm:()=>{const L=P.llm;return `<div style="max-width:700px"><p class="m">Generate each scene's prompt with a local LLM (LM Studio, /v1/chat/completions API). Enable "Enable CORS" in the LM Studio server.</p>${inp('Base URL','llm.url',L.url)}${inp('Key','llm.key',L.key)}${inp('Model (empty = loaded one)','llm.model',L.model)}${inp('Temperature','llm.temp',L.temp,'number')}${inp('Text block size sent to LLM (characters)','llm.chunk',L.chunk,'number')}${bar('l')}</div>`},
 phases:()=>{const L=P.llm,sn=pts().map(i=>sc(i)).filter(x=>!x.off),D=[
 ['Identify characters','Reads text by blocks and creates the character list.',P.chars.length+' characters'],
-['Clean character list','Removes duplicates, narrator tags, and fixes inconsistent aliases.',P.chars.length+' characters'],
+['Clean character list','LLM pass that merges duplicates and removes pronouns, generic or wrong entries (never adds new ones). See the Debug tab for the prompt and response.',P.chars.length+' characters'],
 ['Common character descriptions','For each character: description, clothing, appearance, expressions and poses.',P.chars.filter(c=>c.desc).length+'/'+P.chars.length+' described'],
 ['Identify places','Creates the list of places where action takes place.',P.places.length+' places'],
 ['Common place descriptions','For each place: atmosphere, light, typical objects.',P.places.filter(c=>c.desc).length+'/'+P.places.length+' described'],
 ['Scene descriptions','For each image position: summarizes the scene and marks who participates and where.',sn.filter(x=>x.notes).length+'/'+sn.length+' scenes'],
 ['Prompts for scenes to illustrate','Only for scenes marked "Illustrate": prompt with participants, clothing, expressions, pose and place.',sn.filter(x=>x.prompt).length+'/'+sn.length+' prompts'],
-['Generate missing images','Generates one image for each scene marked "Illustrate" that does not already have an image.',sn.filter(x=>x.imgs&&x.imgs.length).length+' scenes with images'],
-['Build EPUB with images','Exports the EPUB and inserts the selected image in each illustrated scene position.',sn.filter(x=>x.imgs&&x.imgs.length).length+'/'+sn.length+' scenes with images']];
+['Generate scene images (image engine)','Calls the image engine (ComfyUI, etc.) and creates one image for each scene marked "Illustrate" that has none. Slow, uses the GPU. It does NOT create the EPUB.',sn.filter(x=>x.imgs&&x.imgs.length).length+' scenes with images'],
+['Export EPUB file (download)','Generates nothing: packages the text plus the currently selected image of each scene into a .epub and downloads it. Scenes without an image are exported as text only. Run it after step 7, or any time to get a copy.',sn.filter(x=>x.imgs&&x.imgs.length).length+'/'+sn.length+' scenes with images']];
 return `<p class="m">Run phases in order (each uses the result of the previous one; you can edit data in other tabs between phases). Choose which scenes are illustrated in the Scenes tab. Uses the LLM configured in the LLM tab.</p><div class="row" style="margin-bottom:12px"><button class="pri" onclick="runAll()" ${phRun?'disabled':''}>Run all</button></div>${bar('')}
-<label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.over?'checked':''} onchange="P.llm.over=this.checked;save()"> Overwrite existing data</label><label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.invent!==false?'checked':''} onchange="P.llm.invent=this.checked;save()"> Invent description if text doesn't have it (phases 2 and 4)</label><div class="g" style="margin-bottom:12px"><div>${inp('Min. paragraphs per character (rarer ones are discarded in phase 1; 0 = keep all)','llm.minMent',L.minMent,'number')}</div><div>${inp('Narrator: character that "I"/"we" refers to (optional)','narrator',P.narrator)}</div></div>`+D.map(([t,d,c],k)=>{const realN = [1,1.5,2,3,4,5,6,7,8][k]; return `<div class="card"><div class="row"><b style="flex:1">${realN}. ${t}</b><span class="m" id="st${realN}">${c}</span><button class="pri" onclick="runPh(${realN})" ${phRun?'disabled':''}>Run</button><button onclick="stopPh()" ${phRun&&phRunning==realN?'':'disabled'}>Stop</button></div><p class="m">${d}</p><details><summary class="m">Prompt for this phase</summary><textarea data-p="llm.ph.${realN}" style="min-height:120px">${esc(L.ph[realN])}</textarea></details></div>`}).join('')+`<div class="card"><b>Invention Prompts</b><p class="m">Used in phases 2 and 4 when the text doesn't describe the character or place.</p><label>Characters</label><textarea data-p="llm.ph.i2" style="min-height:110px">${esc(L.ph.i2)}</textarea><label>Places</label><textarea data-p="llm.ph.i4" style="min-height:90px">${esc(L.ph.i4)}</textarea></div>`},
-gal:()=>{const a=[];Object.keys(P.scenes).forEach(i=>P.scenes[i].imgs.forEach((d,k)=>a.push([i,k,d])));return `<div class="g gal">${a.map(([i,k,d])=>`<div class="card"><img src="${d}" data-zoom data-use="pick(${i},${k})"><div class="row m">Paragraph ${+i+1} · v${k+1}${P.scenes[i].sel==k?' ✓':''}<button onclick="pick(${i},${k})">Use</button></div></div>`).join('')||'<p class="m">No images yet.</p>'}</div>`},
+<label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.over?'checked':''} onchange="P.llm.over=this.checked;save()"> Overwrite existing data</label><label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.invent!==false?'checked':''} onchange="P.llm.invent=this.checked;save()"> Invent description if text doesn't have it (phases 2 and 4)</label><div class="g" style="margin-bottom:12px"><div>${inp('Min. paragraphs per character (rarer ones are discarded in phase 1; 0 = keep all)','llm.minMent',L.minMent,'number')}</div><div>${inp('Narrator: character that "I"/"we" refers to (optional)','narrator',P.narrator)}</div><div>${inp('Excerpt size (chars) of text sent to describe each character or place','llm.excerpt',L.excerpt,'number')}</div></div><label style="margin:0 0 12px"><input type="checkbox" style="width:auto" ${L.carry!==false?'checked':''} onchange="P.llm.carry=this.checked;save()"> If a scene's place is not detected, reuse the previous scene's place</label>`+D.map(([t,d,c],k)=>{const realN = [1,1.5,2,3,4,5,6,7,8][k]; return `<div class="card"><div class="row"><b style="flex:1">${realN}. ${t}</b><span class="m" id="st${realN}">${c}</span><button class="pri" onclick="runPh(${realN})" ${phRun?'disabled':''}>Run</button><button onclick="stopPh()" ${phRun&&phRunning==realN?'':'disabled'}>Stop</button></div><p class="m">${d}</p><details><summary class="m">Prompt for this phase</summary><textarea data-p="llm.ph.${realN}" style="min-height:120px">${esc(L.ph[realN])}</textarea></details></div>`}).join('')+`<div class="card"><b>Invention Prompts</b><p class="m">Used in phases 2 and 4 when the text doesn't describe the character or place.</p><label>Characters</label><textarea data-p="llm.ph.i2" style="min-height:110px">${esc(L.ph.i2)}</textarea><label>Places</label><textarea data-p="llm.ph.i4" style="min-height:90px">${esc(L.ph.i4)}</textarea></div>`},
+debug:()=>`<div class="row"><button onclick="render()">Refresh</button><button onclick="LOG.length=0;render()">Clear</button><button onclick="dlLog()">Download log</button><span class="m">${LOG.length} entries (in memory, last 300). Every LLM and image call: exact prompt sent, raw response and parsed result.</span></div><div style="margin-top:12px">${LOG.slice(0,150).map(e=>`<details class="card" ${e.err?'open':''}><summary><b>${esc(e.kind)}</b> · ${esc(e.time)} · ${esc(e.label||'')} · ${e.ms!=null?e.ms+' ms':'running…'} ${e.err?'<span style="color:#c33">ERROR</span>':''}</summary>${e.kind=='LLM'?`<label>System</label><pre class="lg">${esc(e.sys)}</pre><label>User prompt (exact)</label><pre class="lg">${esc(e.usr)}</pre><label>Raw response</label><pre class="lg">${esc(e.out||'')}</pre>${e.parsed!==undefined?`<label>Parsed</label><pre class="lg">${esc(JSON.stringify(e.parsed,null,1))}</pre>`:''}`:`<label>Positive prompt (exact)</label><pre class="lg">${esc(e.prompt)}</pre><div class="m">Negative: ${esc(e.negative)} · ${esc(e.engine)} · ${esc(e.size)}</div>${e.workflow?`<label>Workflow sent to ComfyUI</label><pre class="lg">${esc(e.workflow)}</pre>`:''}`}${e.err?`<label>Error</label><pre class="lg">${esc(e.err)}</pre>`:''}</details>`).join('')||'<p class="m">No calls yet.</p>'}</div>`,
+gal:()=>{const a=[];Object.keys(P.scenes).forEach(i=>P.scenes[i].imgs.forEach((d,k)=>a.push([i,k,d])));return `<div class="g gal">${a.map(([i,k,d])=>`<div class="card"><img src="${d}" data-pr="${esc(mp(i,k))}" data-zoom data-use="pick(${i},${k})"><div class="row m">Paragraph ${+i+1} · v${k+1}${P.scenes[i].sel==k?' ✓':''}<button onclick="pick(${i},${k})">Use</button></div></div>`).join('')||'<p class="m">No images yet.</p>'}</div>`},
 epub:()=>{const c=chapters('data').ch;const html=`<style>${CSS}</style>`+c.map(x=>x.h).join('<hr/>');
  return `<div class="row"><div style="flex:1;min-width:200px">${inp('Author','author',P.author)}</div><button class="pri" onclick="expE()">Export EPUB</button><button onclick="$('#fe2').click()">Import EPUB</button><input id="fe2" type="file" accept=".epub" hidden onchange="impE(this.files[0])"></div><label>Preview (book title is the project name)</label><iframe srcdoc="${esc(html)}"></iframe>`}
 };
-function render(){P.engine=Object.assign(DEF().engine,P.engine);normEngine();P.llm=Object.assign(DEF().llm,P.llm);P.llm.ph=Object.assign({},DEF0().llm.ph,P.llm.ph);if(!/aliases/.test(P.llm.ph[1]))P.llm.ph[1]=DEF0().llm.ph[1];if(!/\{prev\}/.test(P.llm.ph[5]))P.llm.ph[5]=DEF0().llm.ph[5];if(!/pronoun/i.test(P.llm.ph[6]||''))P.llm.ph[6]=(P.llm.ph[6]||'')+'\nThe draft lists the characters present; use them instead of pronouns (he, she, they...) from the scene text.';if(P.narrator==null)P.narrator='';if(!P.portrait)P.portrait=DEF0().portrait;if(!P.portraitP)P.portraitP=DEF0().portraitP;side();$('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')+`<span style="flex:1"></span><b>${esc(P.name)}</b>`;$('#body').innerHTML=VIEWS[tab]()}
+function render(){P.engine=Object.assign(DEF().engine,P.engine);normEngine();P.llm=Object.assign(DEF().llm,P.llm);P.llm.ph=Object.assign({},DEF0().llm.ph,P.llm.ph);if(!/aliases/.test(P.llm.ph[1]))P.llm.ph[1]=DEF0().llm.ph[1];if(!/\{prev\}/.test(P.llm.ph[5]))P.llm.ph[5]=DEF0().llm.ph[5];if(!/pronoun/i.test(P.llm.ph[6]||''))P.llm.ph[6]=(P.llm.ph[6]||'')+'\nThe draft lists the characters present; use them instead of pronouns (he, she, they...) from the scene text.';if(P.narrator==null)P.narrator='';if(!/ONLY/.test(P.llm.ph[2]||''))P.llm.ph[2]=DEF0().llm.ph[2];if(!/previous scene's location/i.test(P.llm.ph[5]||''))P.llm.ph[5]=DEF0().llm.ph[5];if(!/paragraphs/.test(P.llm.ph[1.5]||''))P.llm.ph[1.5]=DEF0().llm.ph[1.5];
+ {const seen=new Set();for(const k of ['chars','places'])for(const c of P[k]){if(!c.id||seen.has(c.id)){c.id=uid();c.ports=(c.ports||[]).slice();c.pm=(c.pm||[]).slice()}seen.add(c.id);if(c.ports&&P[k].some(o=>o!==c&&o.ports===c.ports))c.ports=c.ports.slice()}P.chars=P.chars.filter(c=>!(JUNKW.test(strip(c.name||''))&&!(c.ports&&c.ports.length)))}
+ if(!P.portrait)P.portrait=DEF0().portrait;if(!P.portraitP)P.portraitP=DEF0().portraitP;side();$('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')+`<span style="flex:1"></span><span class="m" id="svs"></span><button onclick="saveNow()" title="Ctrl+S">Save</button><b>${esc(P.name)}</b>`;$('#body').innerHTML=VIEWS[tab]()}
 document.addEventListener('input',e=>{const t=e.target;if(!P)return;
  if(t.dataset.p){let o=P,k=t.dataset.p.split('.');while(k.length>1)o=o[k.shift()];o[k[0]]=t.type=='number'?+t.value:t.value}
  else if(t.dataset.l)P[t.dataset.l].find(x=>x.id==t.dataset.id)[t.dataset.f]=t.value;
  else if(t.dataset.s)sc(+t.dataset.i)[t.dataset.s]=t.value;else return;save()});
 let zu='';
-function openZoom(src,use){const im=$('#lbi');im.src=src;im.classList.remove('full');zu=use||'';$('#lbu').style.display=use?'':'none';$('#lb').classList.add('on')}
+function openZoom(src,use,pr){$('#lbp').textContent=pr?'Prompt: '+pr:'';const im=$('#lbi');im.src=src;im.classList.remove('full');zu=use||'';$('#lbu').style.display=use?'':'none';$('#lb').classList.add('on')}
 function closeZoom(){$('#lb').classList.remove('on')}
 function dlZoom(){const a=document.createElement('a');a.href=$('#lbi').src;a.download='image.'+($('#lbi').src.startsWith('data:image/jpeg')?'jpg':'png');a.click()}
 $('#lbu').onclick=()=>{if(zu)new Function(zu)();closeZoom()};
-document.addEventListener('click',e=>{const t=e.target;if(t.dataset&&t.dataset.zoom!==undefined)openZoom(t.src,t.dataset.use)});
+document.addEventListener('click',e=>{const t=e.target;if(t.dataset&&t.dataset.zoom!==undefined)openZoom(t.src,t.dataset.use,t.dataset.pr)});
 document.addEventListener('keydown',e=>{if(e.key=='Escape')closeZoom()});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key=='s'){e.preventDefault();saveNow()}});
+document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(!f)return;if(/\.epub$/i.test(f.name)){tab='text';impE(f)}else if(/\.(txt|md)$/i.test(f.name)){tab='text';readTxt(f)}});
 init();
 </script></body></html>
